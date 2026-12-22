@@ -1,5 +1,7 @@
 # txt
 
+<img src="assets/logo.svg" width="96" alt="txt logo">
+
 An MCP server that gives coding agents one tool for text work. One call reads, searches and edits files, and an edit names its lines by number without repeating the text it replaces.
 
 ## Why?
