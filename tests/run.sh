@@ -709,6 +709,18 @@ uno
 EOF
 check "written lines count as read" "uno" "$(head -1 made/new.txt)"
 
+mkdir actual
+ln -s actual alias
+run > /dev/null <<'EOF'
+@@ write alias/new.txt
+one
+EOF
+run > /dev/null <<'EOF'
+@@ alias/new.txt 1 one
+uno
+EOF
+check "lines written through a linked folder count as read" "uno" "$(cat actual/new.txt)"
+
 printf '%s\n' 'a' 'b' > unread.txt
 report=$(run <<'EOF'
 @@ write unread.txt

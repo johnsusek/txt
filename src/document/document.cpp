@@ -66,8 +66,13 @@ bool create(const std::string& name, Document& document) {
 
   if (failure || std::filesystem::symlink_status(path, failure).type() != std::filesystem::file_type::not_found) return false;
 
+  // The folders that exist are resolved, links followed, so this is the path a load of the finished file gives.
+  path = std::filesystem::weakly_canonical(path, failure);
+
+  if (failure) return false;
+
   document.name = name;
-  document.path = path.lexically_normal().string();
+  document.path = path.string();
   document.created = true;
   return true;
 }
