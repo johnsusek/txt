@@ -3,6 +3,7 @@
 #include "seen/seen.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <ostream>
 
 constexpr size_t printLimit = 200;
@@ -47,7 +48,7 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
 }
 
 // The longest run of text every match of a regex must hold, so lines without it can skip std::regex, which is slow.
-// Only plain characters outside groups and classes, and not made optional by a quantifier, count; any | gives up.
+// Only plain characters outside groups and classes, and not made optional by a quantifier, count; any | gives up, and so does an escape that reads on.
 static std::string requiredText(const std::string& regex) {
   std::string best;
   std::string run;
@@ -72,11 +73,28 @@ static std::string requiredText(const std::string& regex) {
       next = index + 1 < regex.size() ? regex[index + 1] : '\0';
     }
 
+    // \x41, A, \cA and \1 take in the characters after them, so only an escape that stands alone is read past.
+    if (escaped && std::isalnum(static_cast<unsigned char>(character)) && std::string("dDwWsSbBnrtfv").find(character) == std::string::npos) return "";
+
     bool literal = escaped ? std::ispunct(static_cast<unsigned char>(character)) : std::string("\\^$.|?*+()[]{}").find(character) == std::string::npos;
 
     if (!escaped && character == '[') {
       end();
-      index = regex.find(']', index + 2);
+      index++;
+
+      while (index < regex.size() && regex[index] != ']') {
+        index += regex[index] == '\\' ? 2 : 1;
+      }
+
+      if (index >= regex.size()) return "";
+
+      continue;
+    }
+
+    // The numbers in a {2,5} quantifier are no text a match holds.
+    if (!escaped && character == '{') {
+      end();
+      index = regex.find('}', index);
 
       if (index == std::string::npos) return "";
 

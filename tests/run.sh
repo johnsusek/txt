@@ -586,8 +586,30 @@ check "find with ** and braces" "$(printf '%s\n' '== tree/src/deep/two.swift' '1
 report=$(run $'@@ find/ tree/src/one.swift\nold\\(\\d\\)')
 check "find with a regex" "$(printf '%s\n' '== tree/src/one.swift' '1	let a = old(1)' '3	let c = old(3)')" "$report"
 
+printf '%s\n' 'date 2025-12-22' 'xxxxxxxxxx' 'a]c' > counted.txt
+
+report=$(run $'@@ find/ counted.txt\n\\d{4}-\\d{2}')
+check "find with a regex: the numbers in {n} are not looked for" "$(printf '%s\n' '== counted.txt' '1	date 2025-12-22')" "$report"
+
+report=$(run $'@@ find/ counted.txt\nx{10}')
+check "find with a regex: a counted character" "$(printf '%s\n' '== counted.txt' '2	xxxxxxxxxx')" "$report"
+
+report=$(run $'@@ find/ counted.txt\n\\x64ate')
+check "find with a regex: a hex escape" "$(printf '%s\n' '== counted.txt' '1	date 2025-12-22')" "$report"
+
+report=$(run $'@@ find/ counted.txt\n[x\\]y]c')
+check "find with a regex: an escaped ] in a set" "$(printf '%s\n' '== counted.txt' '3	a]c')" "$report"
+
 report=$(run $'@@ find tree\nnowhere')
 check "find with no match" 'no line holds "nowhere"' "$report"
+
+report=$(run $'@@ find tree/{src,deep\nold')
+check "find with a brace left open: status" 1 $?
+check "find with a brace left open: message" "tree/{src,deep: bad pattern" "$report"
+
+report=$(run $'@@ find tree/[z-a]*\nold')
+check "find with a set that runs backwards: status" 1 $?
+check "find with a set that runs backwards: message" "tree/[z-a]*: bad pattern" "$report"
 
 report=$(run $'@@ find nothing/*.swift\nold')
 check "find in a place with no files: status" 1 $?

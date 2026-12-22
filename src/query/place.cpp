@@ -107,9 +107,17 @@ bool expandPlace(const std::string& place, std::vector<std::string>& files, std:
   std::string base = cut == std::string::npos ? "." : place.substr(0, std::max<size_t>(cut, 1));
   std::string rest = cut == std::string::npos ? place : place.substr(cut + 1);
   size_t depth = rest.find("**") != std::string::npos ? 0 : std::count(rest.begin(), rest.end(), '/') + 1;
-  std::regex pattern(globRegex(place));
   size_t before = files.size();
-  walk(base, depth, cut == std::string::npos, &pattern, files);
+
+  // A brace left open or a set like [z-a] makes a regex that will not compile, and a match can run out of steps.
+  try {
+    std::regex pattern(globRegex(place));
+    walk(base, depth, cut == std::string::npos, &pattern, files);
+  } catch (const std::regex_error&) {
+    files.resize(before);
+    error = place + ": bad pattern";
+    return false;
+  }
 
   if (files.size() == before) error = place + " matches no file";
 

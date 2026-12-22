@@ -53,7 +53,12 @@ static json callTool(const json& arguments, Keys& keys) {
   json key = member(arguments, "key");
 
   if (member(arguments, "spec").is_string() && (key.is_null() || key.is_string())) {
-    succeeded = runSpec(text(arguments, "spec"), text(arguments, "key"), keys, output);
+    // Nothing a spec throws may end the server, since every key's record of read lines would go with it.
+    try {
+      succeeded = runSpec(text(arguments, "spec"), text(arguments, "key"), keys, output);
+    } catch (const std::exception& failure) {
+      output << "txt failed: " << failure.what() << "\n";
+    }
   } else {
     output << "spec has to be a string, and so does key if there is one\n";
   }
