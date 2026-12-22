@@ -34,7 +34,7 @@ The time half of the hypothesis is still open. An agent's shell call costs about
 - The `txt` tool takes reads, finds, edits and whole-file writes in one call. Reads and finds run first, and nothing is written in any file unless every edit passes its checks.
 - A line-range edit is refused unless its lines were read under the caller's key and have not changed since, and unless the first and last line start with the text the edit gives.
 - Swaps are literal or regex, and work on one line, across a file, or across every file a find matched.
-- Files are written to a temp file and renamed in. Mode, extended attributes, ACLs, CRLF line endings and a missing final newline are kept.
+- Files are written to a temp file and renamed in. Mode, extended attributes, ACLs, CRLF line endings and a missing final newline are kept. A file with several hard links is written in place, so all its names show the edit.
 - A call that succeeds prints only how many places a swap changed and how far lines moved, or `ok` when there is neither.
 - A refused edit comes back as an error the agent can read, naming the line and what is there.
 

@@ -90,14 +90,17 @@ static std::string rendered(const Document& document) {
   return text;
 }
 
+static bool writeText(const std::string& path, const std::string& text) {
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  output << text;
+  output.close();
+  return !output.fail();
+}
+
 // Writes the text to a new file beside the original and gives it the original's mode, extended attributes and ACL.
 // The modification time is left alone, so build tools see the change.
 static bool writeBeside(const std::string& path, const std::string& text, const std::string& temporary, bool created) {
-  std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
-  output << text;
-  output.close();
-
-  if (output.fail()) return false;
+  if (!writeText(temporary, text)) return false;
 
   if (created) return true;
 
@@ -113,16 +116,21 @@ static bool writeBeside(const std::string& path, const std::string& text, const 
 std::string commit(const std::vector<Document>& documents) {
   std::string suffix = ".txt-" + std::to_string(getpid());
   std::string error;
+  std::vector<bool> linked(documents.size());
   size_t replaced = 0;
 
-  for (const Document& document : documents) {
+  for (size_t index = 0; index < documents.size(); index++) {
+    const Document& document = documents[index];
     std::error_code failure;
+    struct stat status;
 
     if (document.created) std::filesystem::create_directories(std::filesystem::path(document.path).parent_path(), failure);
 
+    // A rename would leave a file's other hard links on the old text, so a file with more than one is written in place.
+    linked[index] = !document.created && stat(document.path.c_str(), &status) == 0 && status.st_nlink > 1;
     bool writable = document.created ? !failure : access(document.path.c_str(), W_OK) == 0;
 
-    if (writable && writeBeside(document.path, rendered(document), document.path + suffix, document.created)) continue;
+    if (writable && (linked[index] || writeBeside(document.path, rendered(document), document.path + suffix, document.created))) continue;
 
     error = document.name + ": cannot write";
     break;
@@ -144,23 +152,31 @@ std::string commit(const std::vector<Document>& documents) {
       const Document& document = documents[replaced];
       std::string temporary = document.path + suffix;
 
-      if (renamex_np(temporary.c_str(), document.path.c_str(), document.created ? RENAME_EXCL : 0) == 0) continue;
+      if (linked[replaced] && writeText(document.path, rendered(document))) continue;
+
+      if (!linked[replaced] && renamex_np(temporary.c_str(), document.path.c_str(), document.created ? RENAME_EXCL : 0) == 0) continue;
 
       error = document.name + (document.created && errno == EEXIST ? ": made by something else during the call" : ": cannot replace");
+
+      // A write in place that stops part way has changed its file, so that one is put back with the rest.
+      if (linked[replaced]) replaced++;
+
       break;
     }
   }
 
   if (error.empty()) return "";
 
-  // A rename failed part way: put back the files already replaced and remove the ones made, so every file reads as it did before the call.
+  // A step failed part way: put back the files already replaced and remove the ones made, so every file reads as it did before the call.
   for (size_t index = 0; index < replaced; index++) {
     const Document& document = documents[index];
     std::string temporary = document.path + suffix;
 
     if (document.created && unlink(document.path.c_str()) == 0) continue;
 
-    if (!document.created && writeBeside(document.path, document.original, temporary, false) && rename(temporary.c_str(), document.path.c_str()) == 0) continue;
+    if (linked[index] && writeText(document.path, document.original)) continue;
+
+    if (!document.created && !linked[index] && writeBeside(document.path, document.original, temporary, false) && rename(temporary.c_str(), document.path.c_str()) == 0) continue;
 
     error += "; " + document.name + " could not be put back";
   }

@@ -497,6 +497,15 @@ check "one file under two hard links: status" 1 $?
 check "one file under two hard links: message" "hard.swift names the same file as real.swift" "$report"
 check "one file under two hard links: still one file" "2" "$(stat -f %l real.swift)"
 
+run '@@ read hard.swift 1' > /dev/null
+run > /dev/null <<'EOF'
+@@ hard.swift 1 import
+import SwiftUI
+EOF
+check "edit under one hard link: the other name shows it" "import SwiftUI" "$(head -1 real.swift)"
+check "edit under one hard link: still one file" "2" "$(stat -f %l real.swift)"
+check "edit under one hard link: no temporary files left" "" "$(ls | grep '\.txt-')"
+
 printf '%s\n' 'one' 'two' 'three' > shared.txt
 first=$(as "" '@@ read shared.txt')
 mine=$(echo "$first" | head -1)
