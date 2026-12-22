@@ -227,7 +227,7 @@ check "substitute without text: message" "sample.swift: 4~ takes the old text on
 check "failed substitutes left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
 
 report=$(run '@@ read sample.swift 3-4 9')
-check "print: numbered lines" "$(printf '3\tstruct Point {\n4\t  var x = 0\n9\t  print(Point())')" "$report"
+check "print: numbered lines, then the count" "$(printf '3\tstruct Point {\n4\t  var x = 0\n9\t  print(Point())\n10 lines')" "$report"
 
 report=$(run '@@ read sample.swift 9-')
 check "print: open range" "$(printf '9\t  print(Point())\n10\t}')" "$report"
@@ -492,7 +492,7 @@ check "read without a key: lines follow the key" "$(printf '1\tone\n2\ttwo\n3\tt
 other=$("$tool" '@@ read shared.txt' | head -1)
 other=${other#key }
 check "read without a key: each gets its own" "2" "$(printf '%s\n' "$mine" "$other" | sort -u | grep -c '^[a-z][a-z0-9][a-z0-9][a-z0-9]$')"
-check "read under a key: no key line" "$(printf '2\ttwo')" "$("$tool" "$mine" '@@ read shared.txt 2')"
+check "read under a key: no key line" "$(printf '2\ttwo\n3 lines')" "$("$tool" "$mine" '@@ read shared.txt 2')"
 
 "$tool" "$other" > /dev/null <<'EOF'
 @@ shared.txt 2 two
@@ -640,7 +640,7 @@ report=$(run $'@@ find many.txt\nhit' | tail -1)
 check "find prints 200 lines at most" "... 50 more lines in 1 file" "$report"
 
 report=$(run $'@@ read found.txt 1\n@@ read wide.txt 1')
-check "two reads are headed by their paths" "$(printf '%s\n' '== found.txt' '1	alpha' '== wide.txt' '1	short')" "$report"
+check "two reads are headed by their paths" "$(printf '%s\n' '== found.txt' '1	alpha' '3 lines' '== wide.txt' '1	short' '2 lines')" "$report"
 
 report=$(run 2>&1 <<'EOF'
 @@ read found.txt 9

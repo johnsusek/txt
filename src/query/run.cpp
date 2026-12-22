@@ -33,6 +33,7 @@ static bool runRead(const Read& read, bool headed, const std::string& directory)
   Record record = loadRecord(directory, document);
   std::vector<Range> ranges = read.ranges;
   bool succeeded = true;
+  size_t last = 0;
 
   if (ranges.empty() && count > 0) ranges.push_back({1, count});
 
@@ -48,8 +49,11 @@ static bool runRead(const Read& read, bool headed, const std::string& directory)
     for (size_t number = range.first; number <= std::min(range.second, count); number++) {
       std::cout << number << "\t" << document.lines[number - 1] << "\n";
       record.lines[number - 1] |= seenBit;
+      last = std::max(last, number);
     }
   }
+
+  if (succeeded && last < count) std::cout << count << " lines\n";
 
   return save(document, record, directory) && succeeded;
 }

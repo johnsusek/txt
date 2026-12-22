@@ -7,7 +7,7 @@ const char* usage = R"(usage: txt [KEY] < SPEC          run a spec
        txt [KEY] 'SPEC'          run a spec given as one argument, starting with @@
        COMMAND | txt 'FILTER'    filter the lines piped in
 
-  @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end)
+  @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end), then "COUNT lines" if the last line went unprinted
   @@ find PLACE...             print each line that holds the text on the next line, as PATH:N<tab>LINE
   @@ find/ PLACE...            find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
