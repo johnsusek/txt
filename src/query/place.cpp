@@ -89,17 +89,20 @@ static void walk(const std::string& base, size_t depth, bool trimDot, const std:
 bool expandPlace(const std::string& place, std::vector<std::string>& files, std::string& error) {
   std::error_code failure;
 
-  if (!hasGlob(place)) {
-    if (fs::is_directory(place, failure)) {
-      walk(place, 0, false, nullptr, files);
-    } else if (fs::is_regular_file(place, failure)) {
-      files.push_back(place);
-    } else {
-      error = place + ": no such file or folder";
-      return false;
-    }
-
+  // A place that is there as written is taken as written, so a folder named [id] is no pattern.
+  if (fs::is_directory(place, failure)) {
+    walk(place, 0, false, nullptr, files);
     return true;
+  }
+
+  if (fs::is_regular_file(place, failure)) {
+    files.push_back(place);
+    return true;
+  }
+
+  if (!hasGlob(place)) {
+    error = place + ": no such file or folder";
+    return false;
   }
 
   // The folders before the first glob character are walked from; the rest of the pattern sets how deep.

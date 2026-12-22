@@ -607,6 +607,11 @@ report=$(run $'@@ find tree/{src,deep\nold')
 check "find with a brace left open: status" 1 $?
 check "find with a brace left open: message" "tree/{src,deep: bad pattern" "$report"
 
+mkdir -p 'routes/[id]'
+printf '%s\n' 'old() route' > 'routes/[id]/page.swift'
+report=$(run $'@@ find routes/[id]\nold(')
+check "find in a folder whose name reads as a pattern" "$(printf '%s\n' '== routes/[id]/page.swift' '1	old() route')" "$report"
+
 report=$(run $'@@ find tree/[z-a]*\nold')
 check "find with a set that runs backwards: status" 1 $?
 check "find with a set that runs backwards: message" "tree/[z-a]*: bad pattern" "$report"
