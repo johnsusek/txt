@@ -229,6 +229,12 @@ check "failed substitutes left the file alone" "$(cat untouched.swift)" "$(cat s
 report=$(run '@@ read sample.swift 3-4 9')
 check "print: numbered lines" "$(printf '3\tstruct Point {\n4\t  var x = 0\n9\t  print(Point())')" "$report"
 
+report=$(run '@@ read sample.swift 9-')
+check "print: open range" "$(printf '9\t  print(Point())\n10\t}')" "$report"
+
+report=$(run '@@ read sample.swift 11-' 2>&1)
+check "print: open range past the end" "sample.swift: 11 is past the last line, 10" "$report"
+
 printf '%s\n' 'a' 'b' 'c' 'd' > fresh.txt
 report=$(run 2>&1 <<'EOF'
 @@ fresh.txt 2-3 b ... c

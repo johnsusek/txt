@@ -7,7 +7,7 @@ const char* usage = R"(usage: txt [KEY] < SPEC          run a spec
        txt [KEY] 'SPEC'          run a spec given as one argument, starting with @@
        COMMAND | txt 'FILTER'    filter the lines piped in
 
-  @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M
+  @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end)
   @@ find PLACE...             print each line that holds the text on the next line, as PATH:N<tab>LINE
   @@ find/ PLACE...            find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
@@ -46,6 +46,11 @@ bool parseLines(const std::string& token, Range& range) {
   size_t dash = token.find('-');
   std::string first = token.substr(0, dash);
   std::string last = dash == std::string::npos ? first : token.substr(dash + 1);
+
+  // N- runs to the end of the file, which the read clamps to its last line.
+  bool open = dash != std::string::npos && last.empty();
+
+  if (open) last = "999999999";
 
   if (first.empty() || last.empty() || first.size() > 9 || last.size() > 9) return false;
 
