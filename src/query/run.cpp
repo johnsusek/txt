@@ -1,0 +1,234 @@
+#include "document/document.hpp"
+#include "query/query.hpp"
+#include "seen/seen.hpp"
+
+#include <algorithm>
+#include <iostream>
+
+constexpr size_t printLimit = 200;
+constexpr size_t widthLimit = 300;
+
+// A line that never reached the caller must not count as read, so the record is saved only once the lines are out.
+static bool save(const Document& document, const Record& record, const std::string& directory) {
+  if (!std::cout.flush()) {
+    std::cerr << document.name << ": cannot print\n";
+    return false;
+  }
+
+  if (saveRecord(directory, document.path, record.lines)) return true;
+
+  std::cerr << document.name << ": its record of read lines was not saved\n";
+  return false;
+}
+
+static bool runRead(const Read& read, bool headed, const std::string& directory) {
+  Document document;
+
+  if (!load(read.path, document)) {
+    std::cerr << read.path << ": cannot read\n";
+    return false;
+  }
+
+  size_t count = document.lines.size();
+  Record record = loadRecord(directory, document);
+  std::vector<Range> ranges = read.ranges;
+  bool succeeded = true;
+
+  if (ranges.empty() && count > 0) ranges.push_back({1, count});
+
+  if (headed) std::cout << "== " << read.path << "\n";
+
+  for (const Range& range : ranges) {
+    if (range.first > count) {
+      std::cerr << read.path << ": " << range.first << " is past the last line, " << count << "\n";
+      succeeded = false;
+      break;
+    }
+
+    for (size_t number = range.first; number <= std::min(range.second, count); number++) {
+      std::cout << number << "\t" << document.lines[number - 1] << "\n";
+      record.lines[number - 1] |= seenBit;
+    }
+  }
+
+  return save(document, record, directory) && succeeded;
+}
+
+// The longest run of text every match of a regex must hold, so lines without it can skip std::regex, which is slow.
+// Only plain characters outside groups and classes, and not made optional by a quantifier, count; any | gives up.
+static std::string requiredText(const std::string& regex) {
+  std::string best;
+  std::string run;
+  int depth = 0;
+
+  if (regex.find('|') != std::string::npos) return "";
+
+  auto end = [&]() {
+    if (run.size() > best.size()) best = run;
+
+    run.clear();
+  };
+
+  for (size_t index = 0; index < regex.size(); index++) {
+    char character = regex[index];
+    char next = index + 1 < regex.size() ? regex[index + 1] : '\0';
+    bool escaped = character == '\\';
+
+    if (escaped) {
+      index++;
+      character = next;
+      next = index + 1 < regex.size() ? regex[index + 1] : '\0';
+    }
+
+    bool literal = escaped ? std::ispunct(static_cast<unsigned char>(character)) : std::string("\\^$.|?*+()[]{}").find(character) == std::string::npos;
+
+    if (!escaped && character == '[') {
+      end();
+      index = regex.find(']', index + 2);
+
+      if (index == std::string::npos) return "";
+
+      continue;
+    }
+
+    if (!escaped && character == '(') depth++;
+
+    if (!escaped && character == ')') depth--;
+
+    if (!literal || depth > 0 || next == '?' || next == '*' || next == '{') {
+      end();
+      continue;
+    }
+
+    run += character;
+
+    if (next == '+') end();
+  }
+
+  end();
+  return best;
+}
+
+static bool matches(const Query& query, const std::string& required, const std::string& line) {
+  if (!required.empty() && line.find(required) == std::string::npos) return false;
+
+  return query.regex ? std::regex_search(line, query.pattern) : true;
+}
+
+static bool runFind(const Query& query, const std::string& directory, std::vector<Found>& found) {
+  std::vector<std::string> files;
+  std::string error;
+  bool succeeded = true;
+  size_t printed = 0;
+  size_t unprinted = 0;
+  size_t unprintedFiles = 0;
+  std::string required = query.regex ? requiredText(query.text) : query.text;
+
+  for (const std::string& place : query.paths) {
+    if (expandPlace(place, files, error)) continue;
+
+    std::cerr << error << "\n";
+    error.clear();
+    succeeded = false;
+  }
+
+  std::sort(files.begin(), files.end());
+  files.erase(std::unique(files.begin(), files.end()), files.end());
+
+  for (const std::string& file : files) {
+    Document document;
+
+    if (!load(file, document)) {
+      std::cerr << file << ": cannot read\n";
+      succeeded = false;
+      continue;
+    }
+
+    // Text missing from the whole file is missing from every line, and a NUL byte early on marks a binary file.
+    if (!required.empty() && document.original.find(required) == std::string::npos) continue;
+
+    if (document.original.find('\0') < 8000) continue;
+
+    Found hits{file, {}};
+
+    try {
+      for (size_t index = 0; index < document.lines.size(); index++) {
+        if (matches(query, required, document.lines[index])) hits.lines.push_back(index + 1);
+      }
+    } catch (const std::regex_error& failure) {
+      std::cerr << file << ": find regex failed: " << failure.what() << "\n";
+      return false;
+    }
+
+    if (hits.lines.empty()) continue;
+
+    Record record = loadRecord(directory, document);
+    size_t shown = 0;
+
+    for (size_t number : hits.lines) {
+      if (printed == printLimit) {
+        unprinted++;
+        continue;
+      }
+
+      const std::string& line = document.lines[number - 1];
+      size_t width = line.size();
+
+      // A cut line is not all the caller saw, so it stays unread. The cut backs up to the start of a UTF-8 character.
+      if (width > widthLimit) {
+        width = widthLimit;
+
+        while (width > 0 && (static_cast<unsigned char>(line[width]) & 0xC0) == 0x80) {
+          width--;
+        }
+      }
+
+      std::cout << file << ":" << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
+
+      if (width == line.size()) record.lines[number - 1] |= seenBit;
+
+      printed++;
+      shown++;
+    }
+
+    if (shown < hits.lines.size()) unprintedFiles++;
+
+    if (shown > 0 && !save(document, record, directory)) succeeded = false;
+
+    found.push_back(hits);
+  }
+
+  if (found.empty() && succeeded) std::cout << "no line holds \"" << query.text << "\"\n";
+
+  if (unprinted > 0) std::cout << "... " << unprinted << " more lines in " << unprintedFiles << (unprintedFiles == 1 ? " file\n" : " files\n");
+
+  return succeeded;
+}
+
+bool runQueries(const std::vector<Query>& queries, const std::string& directory, std::vector<std::vector<Found>>& found) {
+  size_t reads = 0;
+  bool finds = false;
+  bool succeeded = true;
+  found.assign(queries.size(), {});
+
+  for (const Query& query : queries) {
+    reads += query.reads.size();
+    finds = finds || query.find;
+  }
+
+  // A lone read prints bare numbered lines; with more than one thing to show, each file read is headed by its path.
+  bool headed = reads > 1 || (reads > 0 && finds);
+
+  for (size_t index = 0; index < queries.size(); index++) {
+    if (queries[index].find) {
+      succeeded = runFind(queries[index], directory, found[index]) && succeeded;
+      continue;
+    }
+
+    for (const Read& read : queries[index].reads) {
+      succeeded = runRead(read, headed, directory) && succeeded;
+    }
+  }
+
+  return succeeded;
+}

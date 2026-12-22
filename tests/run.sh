@@ -1,0 +1,738 @@
+#!/bin/bash
+# Runs txt on small fixtures and compares the files, reports and exit codes it leaves.
+set -u
+tool="$(cd "$(dirname "$0")/.." && pwd)/build/txt"
+work="$(mktemp -d)"
+failures=0
+cd "$work" || exit 2
+export TMPDIR="$work/tmp"
+mkdir -p "$TMPDIR"
+
+# Every call below runs under one key, as one agent would, unless a test names the tool itself.
+printf 'seed\n' > seed.txt
+key=$("$tool" '@@ read seed.txt' | head -1)
+key=${key#key }
+
+run() {
+  "$tool" "$key" "$@"
+}
+
+# Writes the sample file and reads it, since a range edit needs its lines printed first.
+fixture() {
+  printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0' '  var y = 0' '}' '' 'func main() {' '  print(Point())' '}' > "$1"
+  run "@@ read $1" > /dev/null
+}
+
+check() {
+  if [ "$2" == "$3" ]; then
+    echo "ok   $1"
+    return
+  fi
+
+  echo "FAIL $1"
+  diff <(echo "$2") <(echo "$3") | head -20
+  failures=$((failures + 1))
+}
+
+fixture sample.swift
+report=$(run <<'EOF'
+@@ sample.swift 4-5 var x ... var y
+  var x = 0.0
+  var y = 0.0
+  var z = 0.0
+EOF
+)
+check "range: report" "sample.swift: +1 from 6" "$report"
+check "range: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0.0' '  var y = 0.0' '  var z = 0.0' '}' '' 'func main() {' '  print(Point())' '}')" "$(cat sample.swift)"
+
+fixture sample.swift
+report=$(run <<'EOF'
+@@ sample.swift 1 import
+import AppKit
+@@ 6+ }
+
+extension Point {}
+@@ 9 print
+EOF
+)
+check "batch: report" "sample.swift: +2 from 7, +1 from 10" "$report"
+check "batch: file" "$(printf '%s\n' 'import AppKit' '' 'struct Point {' '  var x = 0' '  var y = 0' '}' '' 'extension Point {}' '' 'func main() {' '}')" "$(cat sample.swift)"
+
+fixture sample.swift
+fixture untouched.swift
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 5 var x
+  var x = 1
+EOF
+)
+check "stale guard: exit code" 1 $?
+check "stale guard: message" 'sample.swift:5 expected "var x", found "var y = 0"; line 4 starts with it' "$report"
+check "stale guard: file untouched" "$(cat untouched.swift)" "$(cat sample.swift)"
+
+fixture one.swift
+run > /dev/null 2>&1 <<'EOF'
+@@ one.swift 1 import
+import AppKit
+@@ sample.swift 1 nope
+x
+EOF
+check "two files, one stale: exit code" 1 $?
+check "two files, one stale: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
+
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 3-6 struct ... }
+struct Point {}
+@@ 4 var x
+  var x = 1
+EOF
+)
+check "overlap: exit code" 1 $?
+check "overlap: message" "sample.swift: 4 overlaps 3-6" "$report"
+
+run > /dev/null <<'EOF'
+@@ sample.swift 2
+// note
+@@ 6-7 } ...
+}
+EOF
+check "blank line guards" "$(printf '%s\n' 'import Foundation' '// note' 'struct Point {' '  var x = 0' '  var y = 0' '}' 'func main() {' '  print(Point())' '}')" "$(cat sample.swift)"
+
+fixture sample.swift
+report=$(run <<'EOF'
+@@ sample.swift 0+
+// header
+@@ 10+ }
+// end
+EOF
+)
+check "top and bottom: report" "sample.swift: +1 from 1" "$report"
+check "top and bottom: file" "$(printf '%s\n' '// header' "$(cat untouched.swift)" '// end')" "$(cat sample.swift)"
+
+fixture sample.swift
+report=$(run <<'EOF'
+@@ sample.swift 4-5 var x ... var y
+  var both = 0
+@@ 5+ var y
+  var z = 0
+  var w = 0
+@@ 9 print
+@@ 9+ print
+  run()
+EOF
+)
+check "edits that end at one line: report" "sample.swift: +1 from 6" "$report"
+check "edits that end at one line: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var both = 0' '  var z = 0' '  var w = 0' '}' '' 'func main() {' '  run()' '}')" "$(cat sample.swift)"
+
+printf 'a\r\nb\r\nc' > crlf.txt
+run '@@ read crlf.txt' > /dev/null
+run > /dev/null <<'EOF'
+@@ crlf.txt 2 b
+B
+EOF
+check "CRLF and no final newline kept" "610d0a420d0a63" "$(xxd -p crlf.txt)"
+
+printf 'a\r\nb\nc\n' > mixed.txt
+run '@@ read mixed.txt' > /dev/null
+run > /dev/null <<'EOF'
+@@ mixed.txt 3 c
+C
+EOF
+check "mixed line endings kept on untouched lines" "610d0a620a430a" "$(xxd -p mixed.txt)"
+
+printf 'a\r\nb\r' > bare.txt
+run > /dev/null <<'EOF'
+@@ bare.txt *~
+a
+A
+EOF
+check "CR at the end of a file with no final newline kept" "410d0a620d" "$(xxd -p bare.txt)"
+
+fixture sample.swift
+run > /dev/null <<'EOF'
+@@ sample.swift 2
+\@@ -1,2 +1,2 @@
+EOF
+check "escaped @@ line" "@@ -1,2 +1,2 @@" "$(sed -n 2p sample.swift)"
+
+fixture sample.swift
+run > /dev/null <<'EOF'
+@@ sample.swift 2
+\\@@ kept
+EOF
+check "escaped \\@@ line" '\@@ kept' "$(sed -n 2p sample.swift)"
+
+fixture sample.swift
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 4-5 var x
+  var x = 1
+EOF
+)
+check "range without end guard: exit code" 2 $?
+check "range without end guard: message" "spec line 1: 4-5 needs FIRST ... LAST" "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 40 x
+y
+EOF
+)
+check "past the end: exit code" 1 $?
+check "past the end: message" "sample.swift: 40 is past the last line, 10" "$report"
+check "failed calls left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
+
+report=$(run <<'EOF'
+@@ sample.swift 4~
+x = 0
+x = 10
+@@ 9~
+Point()
+EOF
+)
+check "substitute: prints nothing" "" "$report"
+check "substitute: lines" "$(printf '%s\n' '  var x = 10' '  print()')" "$(sed -n '4p;9p' sample.swift)"
+
+fixture sample.swift
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 5~
+x = 0
+x = 1
+EOF
+)
+check "stale substitute: exit code" 1 $?
+check "stale substitute: message" 'sample.swift:5 lacks "x = 0", found "var y = 0"; line 4 has it' "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 9~
+in
+on
+EOF
+)
+check "ambiguous substitute: exit code" 1 $?
+check "ambiguous substitute: message" 'sample.swift:9 has "in" 2 times' "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 4~ var x
+x = 0
+x = 1
+EOF
+)
+check "substitute with a guard: exit code" 2 $?
+check "substitute with a guard: message" "spec line 1: 4~ takes no guard" "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 4~
+EOF
+)
+check "substitute without text: exit code" 2 $?
+check "substitute without text: message" "sample.swift: 4~ takes the old text on one line and the new text on the next" "$report"
+check "failed substitutes left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
+
+report=$(run '@@ read sample.swift 3-4 9')
+check "print: numbered lines" "$(printf '3\tstruct Point {\n4\t  var x = 0\n9\t  print(Point())')" "$report"
+
+printf '%s\n' 'a' 'b' 'c' 'd' > fresh.txt
+report=$(run 2>&1 <<'EOF'
+@@ fresh.txt 2-3 b ... c
+x
+EOF
+)
+check "unread range: exit code" 1 $?
+check "unread range: message" "fresh.txt:2 was not read" "$report"
+
+run '@@ read fresh.txt 2-3' > /dev/null
+report=$(run 2>&1 <<'EOF'
+@@ fresh.txt 1-2 a ... b
+x
+EOF
+)
+check "partly read range: message" "fresh.txt:1 was not read" "$report"
+check "unread ranges left the file alone" "$(printf '%s\n' 'a' 'b' 'c' 'd')" "$(cat fresh.txt)"
+
+printf '%s\n' 'a' 'b' > unseen.txt
+run '@@ read unseen.txt' >&- 2> /dev/null
+check "print to a closed output: exit code" 1 $?
+report=$(run 2>&1 <<'EOF'
+@@ unseen.txt 1 a
+x
+EOF
+)
+check "print to a closed output: lines do not count as read" "unseen.txt:1 was not read" "$report"
+
+printf '%s\n' 'func run() {' '  step(1)' '  step(2)' '}' > middle.txt
+run '@@ read middle.txt' > /dev/null
+printf '%s\n' 'func run() {' '  step(1)' '  step(3)' '}' > middle.txt
+report=$(run 2>&1 <<'EOF'
+@@ middle.txt 1-4 func run ... }
+func run() {}
+EOF
+)
+check "changed middle: exit code" 1 $?
+check "changed middle: message" "middle.txt:3 changed since it was read" "$report"
+check "changed middle: file untouched" "$(printf '%s\n' 'func run() {' '  step(1)' '  step(3)' '}')" "$(cat middle.txt)"
+
+fixture sample.swift
+run > /dev/null <<'EOF'
+@@ sample.swift 3+ struct
+  var w = 0
+  var v = 0
+EOF
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 4-7 var w ... var y
+  var only = 0
+@@ 10-12 func ... }
+EOF
+)
+check "record follows an edit: exit code" 0 $?
+check "record follows an edit: report" "sample.swift: -3 from 8" "$report"
+check "record follows an edit: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var only = 0' '}' '')" "$(cat sample.swift)"
+
+printf '%s\n' 'aXbXc' 'X' 'none' > letters.txt
+report=$(run <<'EOF'
+@@ letters.txt *~
+X
+YY
+EOF
+)
+check "swap everywhere: report" "letters.txt: 3 swapped" "$report"
+check "swap everywhere: file" "$(printf '%s\n' 'aYYbYYc' 'YY' 'none')" "$(cat letters.txt)"
+
+report=$(run 2>&1 <<'EOF'
+@@ letters.txt *~
+X
+Z
+EOF
+)
+check "swap everywhere, no hit: exit code" 1 $?
+check "swap everywhere, no hit: message" 'letters.txt lacks "X"' "$report"
+
+fixture sample.swift
+report=$(run <<'EOF'
+@@ sample.swift 3-6 struct ... }
+struct Point { var x = 0 }
+@@ *~
+Point
+Spot
+EOF
+)
+check "swap everywhere beside a range: report" "sample.swift: 1 swapped, -3 from 7" "$report"
+check "swap everywhere beside a range: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point { var x = 0 }' '' 'func main() {' '  print(Spot())' '}')" "$(cat sample.swift)"
+
+fixture sample.swift
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 9~
+Point()
+Point(x: 1)
+@@ *~
+Point
+Spot
+EOF
+)
+check "swap everywhere on a swapped line: exit code" 1 $?
+check "swap everywhere on a swapped line: message" "sample.swift: *~ overlaps 9~" "$report"
+check "swap everywhere on a swapped line: file untouched" "$(cat untouched.swift)" "$(cat sample.swift)"
+
+report=$(run <<'EOF'
+@@ sample.swift *~/
+var (\w) = 0
+let $1: Int = 0
+@@ 9~/
+print\((.*)\)$
+debugPrint($1)
+EOF
+)
+check "regex: report" "sample.swift: 2 swapped" "$report"
+check "regex: lines" "$(printf '%s\n' '  let x: Int = 0' '  let y: Int = 0' '  debugPrint(Point())')" "$(sed -n '4p;5p;9p' sample.swift)"
+
+fixture sample.swift
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift *~/
+[unclosed
+x
+EOF
+)
+check "bad regex: exit code" 2 $?
+check "bad regex: message" "sample.swift: *~/ has a bad regex" "${report:0:33}"
+
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift *~/
+x*
+y
+EOF
+)
+check "empty regex: exit code" 2 $?
+check "empty regex: message" "sample.swift: *~/ regex matches empty text" "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ sample.swift 9~/
+\w+
+name
+EOF
+)
+check "ambiguous regex: message" 'sample.swift:9 has "\w+" 2 times' "$report"
+check "failed regexes left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
+
+printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab' > slow.txt
+report=$(run 2>&1 <<'EOF'
+@@ slow.txt *~/
+(a+)+b
+X
+EOF
+)
+check "regex that gives up, everywhere: exit code" 1 $?
+check "regex that gives up, everywhere: message" "slow.txt: *~/ regex failed" "${report:0:26}"
+
+report=$(run 2>&1 <<'EOF'
+@@ slow.txt 1~/
+(a+)+b
+X
+EOF
+)
+check "regex that gives up, on a line: exit code" 1 $?
+check "regex that gives up, on a line: message" "slow.txt: 1~/ regex failed" "${report:0:26}"
+
+report=$(run 2>&1 <<'EOF'
+@@ slow.txt *~/
+((a?){100}){100}
+X
+EOF
+)
+check "regex that gives up on empty text: exit code" 2 $?
+check "regex that gives up on empty text: message" "slow.txt: *~/ has a bad regex" "${report:0:29}"
+check "regexes that gave up left the file alone" "$(printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab')" "$(cat slow.txt)"
+
+fixture one.swift
+chmod 444 sample.swift
+report=$(run 2>&1 <<'EOF'
+@@ one.swift 1 import
+import AppKit
+@@ sample.swift 1 import
+import AppKit
+EOF
+)
+check "unwritable second file: exit code" 2 $?
+check "unwritable second file: message" "sample.swift: cannot write" "$report"
+check "unwritable second file: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
+chmod 644 sample.swift
+
+chflags uchg sample.swift
+report=$(run 2>&1 <<'EOF'
+@@ one.swift 1 import
+import AppKit
+@@ sample.swift 1 import
+import AppKit
+EOF
+)
+check "locked second file: exit code" 2 $?
+check "locked second file: message" "sample.swift: cannot write" "$report"
+check "locked second file: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
+chflags nouchg sample.swift
+check "no temporary files left" "" "$(ls | grep '\.txt-')"
+
+# This ACL lets the copy be written and refuses the rename over the original. The copy carries the same ACL.
+fixture kept.swift
+chmod +a "everyone deny delete" kept.swift
+report=$(run 2>&1 <<'EOF'
+@@ one.swift 1 import
+import AppKit
+@@ kept.swift 1 import
+import AppKit
+EOF
+)
+check "refused rename: exit code" 2 $?
+check "refused rename: message" "kept.swift: cannot replace" "$report"
+check "refused rename: first file put back" "$(cat untouched.swift)" "$(cat one.swift)"
+check "refused rename: no temporary files left" "" "$(ls | grep '\.txt-')"
+chmod -N kept.swift
+
+fixture real.swift
+ln -s real.swift link.swift
+chmod 755 real.swift
+xattr -w user.note kept real.swift
+run > /dev/null <<'EOF'
+@@ link.swift 1 import
+import AppKit
+EOF
+check "symlink: still a link" "real.swift" "$(readlink link.swift)"
+check "symlink: target edited" "import AppKit" "$(head -1 real.swift)"
+check "mode kept" "755" "$(stat -f %Lp real.swift)"
+check "extended attribute kept" "kept" "$(xattr -p user.note real.swift)"
+
+report=$(run 2>&1 <<'EOF'
+@@ real.swift 2
+// one
+@@ link.swift 3 struct
+// two
+EOF
+)
+check "one file under two names: exit code" 1 $?
+check "one file under two names: message" "link.swift names the same file as real.swift" "$report"
+
+ln real.swift hard.swift
+report=$(run 2>&1 <<'EOF'
+@@ real.swift 2
+// one
+@@ hard.swift 3 struct
+// two
+EOF
+)
+check "one file under two hard links: exit code" 1 $?
+check "one file under two hard links: message" "hard.swift names the same file as real.swift" "$report"
+check "one file under two hard links: still one file" "2" "$(stat -f %l real.swift)"
+
+printf '%s\n' 'one' 'two' 'three' > shared.txt
+first=$("$tool" '@@ read shared.txt')
+mine=$(echo "$first" | head -1)
+mine=${mine#key }
+check "read without a key: lines follow the key" "$(printf '1\tone\n2\ttwo\n3\tthree')" "$(echo "$first" | tail -n +2)"
+other=$("$tool" '@@ read shared.txt' | head -1)
+other=${other#key }
+check "read without a key: each gets its own" "2" "$(printf '%s\n' "$mine" "$other" | sort -u | grep -c '^[a-z][a-z0-9][a-z0-9][a-z0-9]$')"
+check "read under a key: no key line" "$(printf '2\ttwo')" "$("$tool" "$mine" '@@ read shared.txt 2')"
+
+"$tool" "$other" > /dev/null <<'EOF'
+@@ shared.txt 2 two
+TWO
+EOF
+report=$("$tool" "$mine" 2>&1 <<'EOF'
+@@ shared.txt 2 TWO
+mine
+EOF
+)
+check "another key's edit does not vouch: exit code" 1 $?
+check "another key's edit does not vouch: message" "shared.txt:2 changed since it was read" "$report"
+check "another key's edit does not vouch: file" "$(printf '%s\n' 'one' 'TWO' 'three')" "$(cat shared.txt)"
+
+printf '%s\n' '{' 'x' '}' 'y' '}' > braces.txt
+"$tool" "$mine" '@@ read braces.txt' > /dev/null
+"$tool" "$other" > /dev/null <<'EOF'
+@@ braces.txt 1+ {
+n1
+n2
+EOF
+report=$("$tool" "$mine" 2>&1 <<'EOF'
+@@ braces.txt 5 }
+} // end
+EOF
+)
+check "lines another key moved: exit code" 1 $?
+check "lines another key moved: message" "braces.txt:5 has to be read again: line 2 changed since it was read" "$report"
+
+"$tool" "$mine" '@@ read braces.txt 5' > /dev/null
+"$tool" "$mine" > /dev/null <<'EOF'
+@@ braces.txt 5 }
+} // end
+EOF
+check "lines another key moved: pass once read again" "} // end" "$(sed -n 5p braces.txt)"
+
+report=$("$tool" 2>&1 <<'EOF'
+@@ braces.txt 1 {
+open
+EOF
+)
+check "range edit without a key: exit code" 2 $?
+check "range edit without a key: message" "braces.txt: 1 needs your key, which a read or find prints" "$report"
+
+"$tool" > /dev/null <<'EOF'
+@@ braces.txt 4~
+x
+z
+EOF
+check "swap without a key" "z" "$(sed -n 4p braces.txt)"
+
+report=$("$tool" "$mine" 2>&1 <<'EOF'
+@@ braces.txt 5 }
+}
+EOF
+)
+check "edit without the key leaves its holder to read again" "braces.txt:5 has to be read again: line 4 changed since it was read" "$report"
+
+report=$("$tool" zzzz '@@ read braces.txt' 2>&1)
+check "unknown key: exit code" 2 $?
+check "unknown key: message" "unknown key zzzz: a read or find without a key prints a new one" "$report"
+
+mkdir -p tree/src/deep tree/.hidden
+printf '%s\n' 'let a = old(1)' 'let b = keep(2)' 'let c = old(3)' > tree/src/one.swift
+printf '%s\n' 'old() here' > tree/src/deep/two.swift
+printf '%s\n' 'old() hidden' > tree/.hidden/three.swift
+printf '%s\n' 'old() text' > tree/src/notes.md
+
+report=$(run $'@@ find tree\nold(')
+check "find in a folder: hidden folders skipped" "$(printf '%s\n' 'tree/src/deep/two.swift:1	old() here' 'tree/src/notes.md:1	old() text' 'tree/src/one.swift:1	let a = old(1)' 'tree/src/one.swift:3	let c = old(3)')" "$report"
+
+report=$(run $'@@ find tree/src/*.swift\nold(')
+check "find with a glob: * stays in its folder" "$(printf '%s\n' 'tree/src/one.swift:1	let a = old(1)' 'tree/src/one.swift:3	let c = old(3)')" "$report"
+
+report=$(run $'@@ find tree/**/*.{swift,md}\nold()')
+check "find with ** and braces" "$(printf '%s\n' 'tree/src/deep/two.swift:1	old() here' 'tree/src/notes.md:1	old() text')" "$report"
+
+report=$(run $'@@ find/ tree/src/one.swift\nold\\(\\d\\)')
+check "find with a regex" "$(printf '%s\n' 'tree/src/one.swift:1	let a = old(1)' 'tree/src/one.swift:3	let c = old(3)')" "$report"
+
+report=$(run $'@@ find tree\nnowhere')
+check "find with no match" 'no line holds "nowhere"' "$report"
+
+report=$(run $'@@ find nothing/*.swift\nold' 2>&1)
+check "find in a place with no files: exit code" 1 $?
+check "find in a place with no files: message" "nothing/*.swift matches no file" "$report"
+
+run > /dev/null <<'EOF'
+@@ find tree/src/one.swift
+old(
+@@ % :~
+old(
+new(
+EOF
+check "% :~ swaps on found lines" "$(printf '%s\n' 'let a = new(1)' 'let b = keep(2)' 'let c = new(3)')" "$(cat tree/src/one.swift)"
+
+run > /dev/null <<'EOF'
+@@ find tree/src
+new(
+@@ % *~
+let
+var
+EOF
+check "% *~ swaps in found files" "$(printf '%s\n' 'var a = new(1)' 'var b = keep(2)' 'var c = new(3)')" "$(cat tree/src/one.swift)"
+
+report=$(run 2>&1 <<'EOF'
+@@ find tree/src
+absent
+@@ % *~
+a
+b
+EOF
+)
+check "% after an empty find: exit code" 1 $?
+check "% after an empty find: message" "$(printf '%s\n' 'no line holds "absent"' '%: the find before it matched nothing')" "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ % *~
+a
+b
+EOF
+)
+check "% without a find: message" "spec line 1: % needs a find before it" "$report"
+
+printf '%s\n' 'alpha' 'beta' 'gamma' > found.txt
+run $'@@ find found.txt\nbeta' > /dev/null
+run > /dev/null <<'EOF'
+@@ found.txt 2 beta
+BETA
+EOF
+check "found lines count as read" "$(printf '%s\n' 'alpha' 'BETA' 'gamma')" "$(cat found.txt)"
+
+printf 'short\n%0400d\n' 0 > wide.txt
+report=$(run $'@@ find wide.txt\n0')
+check "find cuts a wide line" "wide.txt:2	$(printf '%0300d' 0)..." "$report"
+report=$(run 2>&1 <<'EOF'
+@@ wide.txt 2 0
+x
+EOF
+)
+check "a cut line does not count as read" "wide.txt:2 was not read" "$report"
+
+seq 1 250 | sed 's/^/hit /' > many.txt
+report=$(run $'@@ find many.txt\nhit' | tail -1)
+check "find prints 200 lines at most" "... 50 more lines in 1 file" "$report"
+
+report=$(run $'@@ read found.txt 1\n@@ read wide.txt 1')
+check "two reads are headed by their paths" "$(printf '%s\n' '== found.txt' '1	alpha' '== wide.txt' '1	short')" "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ read found.txt 9
+@@ found.txt 1 alpha
+x
+EOF
+)
+check "a failed read stops the edits: exit code" 1 $?
+check "a failed read stops the edits: message" "$(printf '%s\n' 'found.txt: 9 is past the last line, 3' 'nothing edited, since a read or find failed')" "$report"
+check "a failed read stops the edits: file" "alpha" "$(head -1 found.txt)"
+
+report=$(run 2>&1 <<'EOF'
+@@ read found.txt
+@@ found.txt 1 alpha
+first
+EOF
+)
+check "a read and an edit in one call: prints the read" "$(printf '%s\n' '1	alpha' '2	BETA' '3	gamma')" "$report"
+check "a read and an edit in one call: edits" "first" "$(head -1 found.txt)"
+
+run > /dev/null <<'EOF'
+@@ write made/new.txt
+one
+\@@ two
+EOF
+check "write makes a file and its folders" "$(printf '%s\n' 'one' '@@ two')" "$(cat made/new.txt)"
+
+run > /dev/null <<'EOF'
+@@ made/new.txt 1 one
+uno
+EOF
+check "written lines count as read" "uno" "$(head -1 made/new.txt)"
+
+printf '%s\n' 'a' 'b' > unread.txt
+report=$(run 2>&1 <<'EOF'
+@@ write unread.txt
+c
+EOF
+)
+check "write over an unread file: exit code" 1 $?
+check "write over an unread file: message" "unread.txt: read all of it before writing over it" "$report"
+
+report=$("$tool" 2>&1 <<'EOF'
+@@ write unread.txt
+c
+EOF
+)
+check "write over a file without a key: message" "unread.txt: writing over a file needs your key, which a read or find prints" "$report"
+
+run '@@ read unread.txt' > /dev/null
+run > /dev/null <<'EOF'
+@@ write unread.txt
+c
+EOF
+check "write over a read file" "c" "$(cat unread.txt)"
+
+report=$(run 2>&1 <<'EOF'
+@@ write unread.txt
+d
+@@ unread.txt 1 c
+e
+EOF
+)
+check "write and edit one file: message" "unread.txt is both written and edited" "$report"
+
+report=$(run 2>&1 <<'EOF'
+@@ read unread.txt
+stray
+EOF
+)
+check "text after a read: message" "spec line 1: text after a header that takes none" "$report"
+
+log=$(printf '%s\n' 'compiling a' 'warning: x' 'compiling b' 'error: y' 'compiling c' 'done')
+report=$(echo "$log" | "$tool" 'keep /warning|error/' 2>&1)
+check "filter keep" "$(printf '%s\n' 'warning: x' 'error: y' '... 4 of 6 lines cut')" "$report"
+
+report=$(echo "$log" | "$tool" 'drop /^compiling/; head 2' 2>/dev/null)
+check "filter drop then head" "$(printf '%s\n' 'warning: x' 'error: y')" "$report"
+
+report=$(echo "$log" | "$tool" 'tail 2' 2>/dev/null)
+check "filter tail" "$(printf '%s\n' 'compiling c' 'done')" "$report"
+
+report=$(echo "$log" | "$tool" 'around /warning|error/ 0' 2>/dev/null)
+check "filter around keeps a gap" "$(printf '%s\n' 'warning: x' '--' 'error: y')" "$report"
+
+report=$(echo "$log" | "$tool" 'around /error/ 1' 2>/dev/null)
+check "filter around with context" "$(printf '%s\n' 'compiling b' 'error: y' 'compiling c')" "$report"
+
+report=$(printf '%s\n' 'a/b' 'c' | "$tool" 'keep /a\/b/' 2>/dev/null)
+check "filter regex with an escaped slash" "a/b" "$report"
+
+report=$(echo "$log" | "$tool" 'keep /x/; sort' 2>&1)
+check "filter unknown step: exit code" 2 $?
+check "filter unknown step: message" 'unknown filter step "sort"; steps are keep /RE/, drop /RE/, around /RE/ N, head N, tail N' "$report"
+
+report=$(echo "$log" | "$tool" 'tail 9')
+check "filter that cuts nothing prints no note" "$log" "$report"
+
+rm -rf "$work"
+echo "$failures failed"
+[ "$failures" -eq 0 ]

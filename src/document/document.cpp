@@ -1,0 +1,154 @@
+#include "document/document.hpp"
+
+#include <algorithm>
+#include <cerrno>
+#include <copyfile.h>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <sys/acl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+bool load(const std::string& name, Document& document) {
+  std::error_code failure;
+  std::filesystem::path resolved = std::filesystem::canonical(name, failure);
+
+  if (failure || !std::filesystem::is_regular_file(resolved, failure)) return false;
+
+  std::ifstream input(resolved, std::ios::binary);
+
+  if (!input) return false;
+
+  std::stringstream buffer;
+  buffer << input.rdbuf();
+  std::string text = buffer.str();
+  document.name = name;
+  document.path = resolved.string();
+  document.original = text;
+  document.finalNewline = text.empty() || text.back() == '\n';
+  size_t position = 0;
+
+  while (position < text.size()) {
+    size_t newline = text.find('\n', position);
+    size_t stop = newline == std::string::npos ? text.size() : newline;
+    document.lines.push_back(text.substr(position, stop - position));
+    position = stop + 1;
+  }
+
+  // A file is CRLF only when every line break in it is one. In any other file a \r stays part of its line, so a line no edit touches is written back byte for byte.
+  size_t terminated = document.lines.size() - (document.finalNewline ? 0 : 1);
+  document.carriageReturns = terminated > 0 && std::all_of(document.lines.begin(), document.lines.begin() + terminated, [](const std::string& line) { return !line.empty() && line.back() == '\r'; });
+
+  if (!document.carriageReturns) return true;
+
+  for (size_t index = 0; index < terminated; index++) {
+    document.lines[index].pop_back();
+  }
+
+  return true;
+}
+
+bool create(const std::string& name, Document& document) {
+  std::error_code failure;
+  std::filesystem::path path = std::filesystem::absolute(name, failure);
+
+  if (failure || std::filesystem::symlink_status(path, failure).type() != std::filesystem::file_type::not_found) return false;
+
+  document.name = name;
+  document.path = path.lexically_normal().string();
+  document.created = true;
+  return true;
+}
+
+static std::string rendered(const Document& document) {
+  std::string ending = document.carriageReturns ? "\r\n" : "\n";
+  std::string text;
+
+  for (size_t index = 0; index < document.lines.size(); index++) {
+    text += document.lines[index];
+
+    if (index + 1 < document.lines.size() || document.finalNewline) text += ending;
+  }
+
+  return text;
+}
+
+// Writes the text to a new file beside the original and gives it the original's mode, extended attributes and ACL.
+// The modification time is left alone, so build tools see the change.
+static bool writeBeside(const std::string& path, const std::string& text, const std::string& temporary, bool created) {
+  std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+  output << text;
+  output.close();
+
+  if (output.fail()) return false;
+
+  if (created) return true;
+
+  struct stat status;
+
+  if (stat(path.c_str(), &status) != 0) return false;
+
+  if (copyfile(path.c_str(), temporary.c_str(), nullptr, COPYFILE_XATTR | COPYFILE_ACL) != 0) return false;
+
+  return chmod(temporary.c_str(), status.st_mode & 07777) == 0;
+}
+
+std::string commit(const std::vector<Document>& documents) {
+  std::string suffix = ".txt-" + std::to_string(getpid());
+  std::string error;
+  size_t replaced = 0;
+
+  for (const Document& document : documents) {
+    std::error_code failure;
+
+    if (document.created) std::filesystem::create_directories(std::filesystem::path(document.path).parent_path(), failure);
+
+    bool writable = document.created ? !failure : access(document.path.c_str(), W_OK) == 0;
+
+    if (writable && writeBeside(document.path, rendered(document), document.path + suffix, document.created)) continue;
+
+    error = document.name + ": cannot write";
+    break;
+  }
+
+  if (error.empty()) {
+    for (; replaced < documents.size(); replaced++) {
+      const Document& document = documents[replaced];
+
+      if (rename((document.path + suffix).c_str(), document.path.c_str()) == 0) continue;
+
+      error = document.name + ": cannot replace";
+      break;
+    }
+  }
+
+  if (error.empty()) return "";
+
+  // A rename failed part way: put back the files already replaced and remove the ones made, so every file reads as it did before the call.
+  for (size_t index = 0; index < replaced; index++) {
+    const Document& document = documents[index];
+    std::string temporary = document.path + suffix;
+
+    if (document.created && unlink(document.path.c_str()) == 0) continue;
+
+    if (!document.created && writeBeside(document.path, document.original, temporary, false) && rename(temporary.c_str(), document.path.c_str()) == 0) continue;
+
+    error += "; " + document.name + " could not be put back";
+  }
+
+  for (const Document& document : documents) {
+    std::string temporary = document.path + suffix;
+
+    if (unlink(temporary.c_str()) == 0 || errno == ENOENT) continue;
+
+    // An ACL copied from the original can forbid deleting the copy, so it comes off first.
+    acl_t none = acl_init(0);
+    acl_set_file(temporary.c_str(), ACL_TYPE_EXTENDED, none);
+    acl_free(none);
+    unlink(temporary.c_str());
+  }
+
+  return error;
+}

@@ -1,0 +1,356 @@
+#include "spec/spec.hpp"
+
+#include <algorithm>
+#include <istream>
+
+const char* usage = R"(usage: txt [KEY] < SPEC          run a spec
+       txt [KEY] 'SPEC'          run a spec given as one argument, starting with @@
+       COMMAND | txt 'FILTER'    filter the lines piped in
+
+  @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M
+  @@ find PLACE...             print each line that holds the text on the next line, as PATH:N<tab>LINE
+  @@ find/ PLACE...            find with the text read as a regex
+  @@ write PATH                make the file hold the lines that follow
+  @@ PATH N-M FIRST ... LAST   replace lines N to M with the lines that follow
+  @@ PATH N FIRST              replace line N
+  @@ PATH N+ FIRST             insert the lines that follow after line N (0+ for the top)
+  @@ PATH N~                   on line N, swap the text on the next line for the text on the line after it
+  @@ PATH *~                   the same swap wherever the text is in the file
+  @@ % *~                      *~ in every file the find before it matched
+  @@ % :~                      N~ on every line the find before it matched
+  @@ N-M FIRST ... LAST        the same file as the header before
+  A / after ~ (N~/, *~/, :~/) reads the old text as a regex.
+
+  FILTER steps, joined by ";":  keep /RE/   drop /RE/   around /RE/ N   head N   tail N
+
+A read or find without a key prints "key KEY" first. Keep that key, pass it on every later call, and never hand it to another agent, which gets its own.
+N and N-M replace, and write replaces a file, only lines read, found or written under your key. If anything else changed the file since, the lines from that change down have to be read again.
+A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; a cut line does not count as read.
+FIRST and LAST are how line N and line M start, leading whitespace aside. Leave one out for a blank line.
+N~ and :~ need their old text exactly once on the line, and *~ at least once in the file. Both cut it when no new text follows.
+A regex is ECMAScript and matches within one line; $1 in the new text is its first group and $$ a dollar sign.
+No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@.
+Reads and finds print in spec order and see the files as they were before the call; line numbers are those too. Edits and writes come after them, and nothing is written, in any file, unless every check passes.
+Success prints only what *~ changed and how far lines moved: "PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down.
+)";
+
+std::string trimmed(const std::string& text) {
+  size_t first = text.find_first_not_of(" \t\r");
+
+  if (first == std::string::npos) return "";
+
+  return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
+}
+
+bool parseLines(const std::string& token, Range& range) {
+  size_t dash = token.find('-');
+  std::string first = token.substr(0, dash);
+  std::string last = dash == std::string::npos ? first : token.substr(dash + 1);
+
+  if (first.empty() || last.empty() || first.size() > 9 || last.size() > 9) return false;
+
+  if (first.find_first_not_of("0123456789") != std::string::npos || last.find_first_not_of("0123456789") != std::string::npos) return false;
+
+  range = {std::stoul(first), std::stoul(last)};
+  return range.first > 0 && range.second >= range.first;
+}
+
+// The search can throw too: a regex that takes too many steps is only found out when it runs.
+bool compile(const std::string& text, std::regex& pattern, std::string& error) {
+  try {
+    pattern = std::regex(text);
+
+    if (std::regex_search(std::string(), pattern)) error = "regex matches empty text";
+  } catch (const std::regex_error& failure) {
+    error = std::string("has a bad regex: ") + failure.what();
+  }
+
+  return error.empty();
+}
+
+static std::vector<std::string> words(const std::string& text) {
+  std::vector<std::string> result;
+  size_t position = 0;
+
+  while (position < text.size()) {
+    size_t stop = std::min(text.find(' ', position), text.size());
+
+    if (stop > position) result.push_back(text.substr(position, stop - position));
+
+    position = stop + 1;
+  }
+
+  return result;
+}
+
+// Reads N, N-M, N+, N~, *~ or :~, the last three with / for a regex. An insertion removes nothing, so its end sits one line before its start.
+static bool parseRange(std::string token, Edit& edit) {
+  edit.label = token;
+
+  if (token.size() > 2 && token.compare(token.size() - 2, 2, "~/") == 0) {
+    edit.regex = true;
+    token.pop_back();
+  }
+
+  if (token == "*~" || token == ":~") {
+    edit.kind = token == "*~" ? Kind::swapAll : Kind::swapFound;
+    return true;
+  }
+
+  size_t digits = token.find_first_not_of("0123456789");
+
+  if (token.empty() || token.size() > 18 || digits == 0) return false;
+
+  size_t first = std::stoul(token.substr(0, digits));
+  edit.start = first;
+  edit.end = first;
+
+  if (digits == std::string::npos) return first > 0;
+
+  std::string rest = token.substr(digits);
+
+  if (rest == "+") {
+    edit.kind = Kind::insert;
+    edit.start = first + 1;
+    return true;
+  }
+
+  if (rest == "~") {
+    edit.kind = Kind::swap;
+    return first > 0;
+  }
+
+  if (rest[0] != '-' || rest.size() < 2 || rest.find_first_not_of("0123456789", 1) != std::string::npos) return false;
+
+  edit.end = std::stoul(rest.substr(1));
+  return first > 0 && edit.end >= first;
+}
+
+// An edit header is "[PATH] RANGE [FIRST [... LAST]]". Without PATH it keeps the file of the header before.
+static bool parseEdit(const std::string& header, std::string& path, Edit& edit, std::string& error) {
+  size_t position = 0;
+
+  while (position < header.size()) {
+    size_t space = header.find(' ', position);
+    size_t stop = space == std::string::npos ? header.size() : space;
+    Edit parsed;
+
+    if (!parseRange(header.substr(position, stop - position), parsed)) {
+      position = stop + 1;
+      continue;
+    }
+
+    edit = parsed;
+
+    if (position > 0) path = header.substr(0, position - 1);
+
+    std::string padded = " " + header.substr(stop) + " ";
+    size_t separator = padded.find(" ... ");
+    edit.hasLastGuard = separator != std::string::npos;
+    edit.firstGuard = trimmed(padded.substr(0, separator));
+
+    if (edit.hasLastGuard) edit.lastGuard = trimmed(padded.substr(separator + 5));
+
+    bool swaps = edit.kind == Kind::swap || edit.kind == Kind::swapAll || edit.kind == Kind::swapFound;
+    bool multiline = edit.kind == Kind::replace && edit.end > edit.start;
+    bool found = path == "%";
+
+    if (path.empty()) {
+      error = "no file named yet";
+    } else if (found && edit.kind != Kind::swapAll && edit.kind != Kind::swapFound) {
+      error = "% takes only *~ or :~";
+    } else if (!found && edit.kind == Kind::swapFound) {
+      error = ":~ takes % for its file";
+    } else if (swaps && (edit.hasLastGuard || !edit.firstGuard.empty())) {
+      error = edit.label + " takes no guard";
+    } else if (multiline && !edit.hasLastGuard) {
+      error = edit.label + " needs FIRST ... LAST";
+    } else if (!multiline && edit.hasLastGuard) {
+      error = edit.label + " takes one guard";
+    } else if (edit.kind == Kind::insert && edit.end == 0 && !edit.firstGuard.empty()) {
+      error = "0+ takes no guard";
+    }
+
+    return error.empty();
+  }
+
+  error = "no line range";
+  return false;
+}
+
+static bool parseRead(const std::string& rest, Query& query, std::string& error) {
+  for (const std::string& token : words(rest)) {
+    Range range;
+
+    if (!query.reads.empty() && parseLines(token, range)) {
+      query.reads.back().ranges.push_back(range);
+      continue;
+    }
+
+    query.reads.push_back({token, {}});
+  }
+
+  if (query.reads.empty()) error = "read needs a file";
+
+  return error.empty();
+}
+
+static bool checkSwap(const std::string& path, Edit& edit, std::string& error) {
+  if ((edit.body.size() != 1 && edit.body.size() != 2) || edit.body[0].empty()) {
+    error = path + ": " + edit.label + " takes the old text on one line and the new text on the next";
+    return false;
+  }
+
+  if (edit.regex && !compile(edit.body[0], edit.pattern, error)) error = path + ": " + edit.label + " " + error;
+
+  return error.empty();
+}
+
+static bool checkFind(Query& query, std::vector<std::string>& body, std::string& error) {
+  while (!body.empty() && trimmed(body.back()).empty()) {
+    body.pop_back();
+  }
+
+  if (body.size() != 1) {
+    error = "find takes its text on the one line after it";
+    return false;
+  }
+
+  query.text = body[0];
+
+  if (query.regex && !compile(query.text, query.pattern, error)) error = "find " + error;
+
+  return error.empty();
+}
+
+bool readSpec(std::istream& input, Spec& spec, std::string& error) {
+  enum class Target { none, read, find, edit, write };
+  std::string line;
+  std::string path;
+  std::vector<std::string> body;
+  Target target = Target::none;
+  size_t headerLine = 0;
+  size_t number = 0;
+  size_t lastFind = 0;
+  size_t current = 0;
+
+  auto fail = [&](const std::string& message) {
+    error = "spec line " + std::to_string(number) + ": " + message;
+    return false;
+  };
+
+  // Hands the lines gathered since the last header to what that header made.
+  auto finish = [&]() {
+    if (target == Target::edit) spec.files[current].edits.back().body = body;
+
+    if (target == Target::write) spec.files[current].body = body;
+
+    if (target == Target::find && !checkFind(spec.queries.back(), body, error)) return false;
+
+    bool stray = std::any_of(body.begin(), body.end(), [](const std::string& text) { return !trimmed(text).empty(); });
+
+    if ((target == Target::none || target == Target::read) && stray) error = "text after a header that takes none";
+
+    body.clear();
+    return error.empty();
+  };
+
+  // The edits for a path go to one entry, and so do % edits after one find.
+  auto entry = [&](const std::string& name) -> FileEdits& {
+    size_t find = name == "%" ? lastFind : 0;
+    auto file = std::find_if(spec.files.begin(), spec.files.end(), [&](const FileEdits& other) { return other.path == name && other.find == find; });
+    current = file - spec.files.begin();
+
+    if (file == spec.files.end()) spec.files.push_back({name, {}, false, {}, find});
+
+    return spec.files[current];
+  };
+
+  while (true) {
+    bool more = static_cast<bool>(std::getline(input, line));
+
+    if (more && line.rfind("@@ ", 0) != 0) {
+      number++;
+      // One backslash comes off any run of them in front of @@, so a text line can itself start with \@@.
+      size_t marker = line.find_first_not_of('\\');
+      bool escaped = marker != std::string::npos && marker > 0 && line.compare(marker, 2, "@@") == 0;
+      body.push_back(escaped ? line.substr(1) : line);
+      continue;
+    }
+
+    if (!finish()) {
+      number = headerLine;
+      return fail(error);
+    }
+
+    if (!more) break;
+
+    number++;
+    headerLine = number;
+    std::string header = line.substr(3);
+    std::string verb = header.substr(0, header.find(' '));
+    std::string rest = verb.size() < header.size() ? trimmed(header.substr(verb.size())) : "";
+
+    if (verb == "read") {
+      target = Target::read;
+      spec.queries.emplace_back();
+
+      if (!parseRead(rest, spec.queries.back(), error)) return fail(error);
+
+      continue;
+    }
+
+    if (verb == "find" || verb == "find/") {
+      target = Target::find;
+      Query query;
+      query.find = true;
+      query.regex = verb == "find/";
+      query.paths = words(rest);
+      spec.queries.push_back(query);
+      lastFind = spec.queries.size();
+
+      if (query.paths.empty()) return fail("find needs a place to look");
+
+      continue;
+    }
+
+    if (verb == "write") {
+      target = Target::write;
+
+      if (rest.empty()) return fail("write needs a file");
+
+      FileEdits& file = entry(rest);
+
+      if (file.write) return fail(rest + " is written twice");
+
+      file.write = true;
+      continue;
+    }
+
+    target = Target::edit;
+    Edit edit;
+
+    if (!parseEdit(header, path, edit, error)) return fail(error);
+
+    if (path == "%" && lastFind == 0) return fail("% needs a find before it");
+
+    entry(path).edits.push_back(edit);
+  }
+
+  for (FileEdits& file : spec.files) {
+    if (file.write && !file.edits.empty()) {
+      error = file.path + " is both written and edited";
+      return false;
+    }
+
+    for (Edit& edit : file.edits) {
+      if (edit.kind != Kind::swap && edit.kind != Kind::swapAll && edit.kind != Kind::swapFound) continue;
+
+      if (!checkSwap(file.path, edit, error)) return false;
+    }
+  }
+
+  if (spec.queries.empty() && spec.files.empty()) error = "nothing to do";
+
+  return error.empty();
+}
