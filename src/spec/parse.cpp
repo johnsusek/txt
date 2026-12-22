@@ -20,7 +20,7 @@ const char* usage = R"(Reads, searches and edits text files by line number. `spe
   A / after ~ (N~/, *~/, :~/) reads the old text as a regex.
 
 A read or find without `key` prints "key KEY" first. Keep that key, pass it as `key` on every later call, and never hand it to another agent, which gets its own.
-N and N-M replace, and write replaces a file, only lines read, found or written under your key. If anything else changed the file since, the lines from that change down have to be read again.
+N and N-M replace, and write replaces a file, only lines read, found or written under your key; for write, in an earlier call. If anything else changed the file since, the lines from that change down have to be read again.
 A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; a cut line does not count as read.
 FIRST and LAST are how line N and line M start, leading whitespace aside. Leave one out for a blank line.
 N~ and :~ need their old text exactly once on the line, and *~ at least once in the file. Both cut it when no new text follows.

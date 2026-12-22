@@ -716,7 +716,18 @@ c
 EOF
 )
 check "write over an unread file: status" 1 $?
-check "write over an unread file: message" "unread.txt: read all of it before writing over it" "$report"
+check "write over an unread file: message" "unread.txt: read all of it in an earlier call before writing over it" "$report"
+
+printf '%s\n' 'a' 'b' > same.txt
+report=$(run <<'EOF'
+@@ read same.txt
+@@ write same.txt
+c
+EOF
+)
+check "a read and a write of one file in one call: status" 1 $?
+check "a read and a write of one file in one call: message" "$(printf '%s\n' '1	a' '2	b' 'same.txt: read all of it in an earlier call before writing over it')" "$report"
+check "a read and a write of one file in one call: file" "a" "$(head -1 same.txt)"
 
 report=$(as "" <<'EOF'
 @@ write unread.txt

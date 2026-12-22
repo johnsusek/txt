@@ -18,6 +18,7 @@ static bool fail(const std::vector<std::string>& errors, std::ostream& output) {
 }
 
 // A write replaces the whole text, so over an existing file it needs every line read under the key first, as an edit of all of them would.
+// No guard stands behind that, so seen is what the key had read before this call, and a read in the same spec does not count.
 static void loadWrite(const FileEdits& file, const Seen* seen, Document& document, Record& record, std::vector<std::string>& errors) {
   if (load(file.path, document)) {
     record = loadRecord(seen, document);
@@ -31,7 +32,7 @@ static void loadWrite(const FileEdits& file, const Seen* seen, Document& documen
   if (!document.created && !seen) {
     errors.push_back(file.path + ": writing over a file needs your key, which a read or find prints");
   } else if (!document.created && !read && !document.lines.empty()) {
-    errors.push_back(file.path + ": read all of it before writing over it");
+    errors.push_back(file.path + ": read all of it in an earlier call before writing over it");
   }
 
   document.lines = file.body;
@@ -67,6 +68,11 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
       return fail({file.path + ": " + edit.label + " needs your key, which a read or find prints"}, output);
     }
   }
+
+  bool writes = std::any_of(spec.files.begin(), spec.files.end(), [](const FileEdits& file) { return file.write; });
+  Seen earlier;
+
+  if (seen && writes) earlier = *seen;
 
   if (!seen && !spec.queries.empty()) {
     std::string minted = mintKey(keys);
@@ -104,7 +110,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     Document& document = documents[index];
 
     if (files[index].write) {
-      loadWrite(files[index], seen, document, records[index], errors);
+      loadWrite(files[index], key.empty() ? nullptr : &earlier, document, records[index], errors);
     } else if (!load(files[index].path, document)) {
       errors.push_back(files[index].path + ": cannot read");
       continue;
