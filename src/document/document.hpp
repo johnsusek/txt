@@ -19,5 +19,8 @@ bool load(const std::string& name, Document& document);
 // Makes an empty document for a file that does not exist yet, whose folders are made when it is written. False if something is at the path.
 bool create(const std::string& name, Document& document);
 
-// Writes every document or none. Returns what went wrong, or nothing.
+// Locks the folder of every path until the process exits, so no other call edits those files between this one's load and its write.
+bool lockFolders(const std::vector<std::string>& paths, std::string& error);
+
+// Writes every document or none, and none if any file changed since it was loaded. Returns what went wrong, or nothing.
 std::string commit(const std::vector<Document>& documents);

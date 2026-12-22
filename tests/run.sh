@@ -739,6 +739,21 @@ check "filter unknown step: message" 'unknown filter step "sort"; steps are keep
 report=$(echo "$log" | "$tool" 'tail 9')
 check "filter that cuts nothing prints no note" "$log" "$report"
 
+# Another process holds the folder lock for a second; an edit in that folder has to wait for it.
+mkdir locked
+printf '%s\n' 'a' 'b' > locked/held.txt
+run '@@ read locked/held.txt' > /dev/null
+perl -e 'use Fcntl ":flock"; open(my $folder, "<", "locked") or die; flock($folder, LOCK_EX) or die; open(my $held, ">", "held") and close($held); sleep 1; open(my $done, ">", "released") and close($done);' &
+
+until [ -e held ]; do
+  sleep 0.05
+done
+
+run $'@@ locked/held.txt 1 a\nx' > /dev/null
+check "edit waits for the folder lock" "released" "$(ls released 2>/dev/null)"
+check "edit after the lock" "$(printf '%s\n' x b)" "$(cat locked/held.txt)"
+wait
+
 rm -rf "$work"
 echo "$failures failed"
 [ "$failures" -eq 0 ]

@@ -109,6 +109,13 @@ int main(int argc, char** argv) {
   std::vector<Record> records(files.size());
   std::vector<std::string> reports(files.size());
   std::vector<std::string> errors;
+  std::vector<std::string> paths;
+
+  for (const FileEdits& file : files) {
+    paths.push_back(file.path);
+  }
+
+  if (!lockFolders(paths, error)) return fail({error}, 2);
 
   for (size_t index = 0; index < files.size(); index++) {
     Document& document = documents[index];

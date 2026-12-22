@@ -11,19 +11,26 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-bool load(const std::string& name, Document& document) {
-  std::error_code failure;
-  std::filesystem::path resolved = std::filesystem::canonical(name, failure);
-
-  if (failure || !std::filesystem::is_regular_file(resolved, failure)) return false;
-
-  std::ifstream input(resolved, std::ios::binary);
+static bool contents(const std::string& path, std::string& text) {
+  std::ifstream input(path, std::ios::binary);
 
   if (!input) return false;
 
   std::stringstream buffer;
   buffer << input.rdbuf();
-  std::string text = buffer.str();
+  text = buffer.str();
+  return true;
+}
+
+bool load(const std::string& name, Document& document) {
+  std::error_code failure;
+  std::filesystem::path resolved = std::filesystem::canonical(name, failure);
+  std::string text;
+
+  if (failure || !std::filesystem::is_regular_file(resolved, failure)) return false;
+
+  if (!contents(resolved.string(), text)) return false;
+
   document.name = name;
   document.path = resolved.string();
   document.original = text;
@@ -113,13 +120,25 @@ std::string commit(const std::vector<Document>& documents) {
     break;
   }
 
+  // The folder lock keeps other txt calls out, but not other editors, so each file is checked once more just before any is replaced.
+  for (size_t index = 0; error.empty() && index < documents.size(); index++) {
+    const Document& document = documents[index];
+    std::string now;
+
+    if (document.created || (contents(document.path, now) && now == document.original)) continue;
+
+    error = document.name + ": changed during the call, so nothing was written; read it again";
+  }
+
+  // A file made by this call must still be missing, and RENAME_EXCL checks that in the same step as the rename.
   if (error.empty()) {
     for (; replaced < documents.size(); replaced++) {
       const Document& document = documents[replaced];
+      std::string temporary = document.path + suffix;
 
-      if (rename((document.path + suffix).c_str(), document.path.c_str()) == 0) continue;
+      if (renamex_np(temporary.c_str(), document.path.c_str(), document.created ? RENAME_EXCL : 0) == 0) continue;
 
-      error = document.name + ": cannot replace";
+      error = document.name + (document.created && errno == EEXIST ? ": made by something else during the call" : ": cannot replace");
       break;
     }
   }
