@@ -616,6 +616,23 @@ report=$(run $'@@ find tree/{src,deep\nold')
 check "find with a brace left open: status" 1 $?
 check "find with a brace left open: message" "tree/{src,deep: bad pattern" "$report"
 
+mkdir -p 'two words'
+printf '%s\n' 'old() spaced' 'kept' > 'two words/a file.swift'
+report=$(run $'@@ find two words\nold(')
+check "find in a folder with a space in its name" "$(printf '%s\n' '== two words/a file.swift' '1	old() spaced')" "$report"
+
+report=$(run '@@ read two words/a file.swift 2')
+check "read of a path with spaces, and a range" "2	kept" "$report"
+
+report=$(run '@@ read two words/a file.swift 1 2-')
+check "read of a path with spaces, and two ranges" "$(printf '%s\n' '1	old() spaced' '2	kept')" "$report"
+
+run > /dev/null <<'EOF'
+@@ two words/a file.swift 2 kept
+held
+EOF
+check "edit of a path with spaces" "held" "$(tail -1 'two words/a file.swift')"
+
 mkdir -p 'routes/[id]'
 printf '%s\n' 'old() route' > 'routes/[id]/page.swift'
 report=$(run $'@@ find routes/[id]\nold(')

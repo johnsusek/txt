@@ -159,8 +159,8 @@ src/point.swift:5 has to be read again: line 1 changed since it was read
 | Header | Effect |
 |---|---|
 | `@@ read PATH [N-M]...` | Print the file's lines with their numbers, or only lines N to M (`N-` runs to the end) |
-| `@@ find PLACE...` | Print each line that holds the text on the next line, numbered, under `== PATH` for its file |
-| `@@ find/ PLACE...` | The same, with the text read as a regex |
+| `@@ find PLACE` | Print each line that holds the text on the next line, numbered, under `== PATH` for its file |
+| `@@ find/ PLACE` | The same, with the text read as a regex |
 | `@@ write PATH` | Make the file hold the lines that follow |
 | `@@ PATH N-M FIRST ... LAST` | Replace lines N to M with the lines that follow |
 | `@@ PATH N FIRST` | Replace line N |
@@ -174,6 +174,7 @@ src/point.swift:5 has to be read again: line 1 changed since it was read
 - A `/` after `~` (`N~/`, `*~/`, `:~/`) reads the old text as an ECMAScript regex that matches within one line. `$1` in the new text stands for the first group.
 - An edit header with no lines after it deletes the range.
 - A `PLACE` is a file, a folder or a pattern with `*`, `**`, `?`, `[]` and `{a,b}`. A find prints 200 lines at most, each cut at 300 characters.
+- A `PATH` or `PLACE` can hold spaces, written as they are, and each header takes one.
 - A text line that starts with `@@` is written `\@@`.
 
 ## Tests

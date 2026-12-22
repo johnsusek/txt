@@ -36,11 +36,11 @@ struct Read {
   std::vector<Range> ranges;
 };
 
-// A read or a find, run in spec order before any edit.
+// A read of one file or a find in one place, run in spec order before any edit.
 struct Query {
   bool find = false;
-  std::vector<Read> reads;
-  std::vector<std::string> paths;
+  Read read;
+  std::string place;
   std::string text;
   bool regex = false;
   std::regex pattern;

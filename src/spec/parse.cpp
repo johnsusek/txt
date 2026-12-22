@@ -6,8 +6,8 @@
 const char* usage = R"(Reads, searches and edits text files by line number. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes.
 
   @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end), then "COUNT lines" if the last line went unprinted
-  @@ find PLACE...             print each line that holds the text on the next line, numbered, under "== PATH" for its file
-  @@ find/ PLACE...            find with the text read as a regex
+  @@ find PLACE                print each line that holds the text on the next line, numbered, under "== PATH" for its file
+  @@ find/ PLACE               find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
   @@ PATH N-M FIRST ... LAST   replace lines N to M with the lines that follow
   @@ PATH N FIRST              replace line N
@@ -28,7 +28,7 @@ A regex is ECMAScript and matches within one line; $1 in the new text is its fir
 No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@.
 Reads and finds print in spec order and see the files as they were before the call; line numbers are those too. Edits and writes come after them, and nothing is written, in any file, unless every check passes.
 Success prints only what *~ changed and how far lines moved: "PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down. A call with nothing else to print says "ok".
-A relative PATH starts at the folder the server was started in.)";
+A relative PATH starts at the folder the server was started in. A PATH or PLACE can hold spaces, written as they are, and each header takes one.)";
 
 std::string trimmed(const std::string& text) {
   size_t first = text.find_first_not_of(" \t\r");
@@ -67,21 +67,6 @@ static bool compile(const std::string& text, std::regex& pattern, std::string& e
   }
 
   return error.empty();
-}
-
-static std::vector<std::string> words(const std::string& text) {
-  std::vector<std::string> result;
-  size_t position = 0;
-
-  while (position < text.size()) {
-    size_t stop = std::min(text.find(' ', position), text.size());
-
-    if (stop > position) result.push_back(text.substr(position, stop - position));
-
-    position = stop + 1;
-  }
-
-  return result;
 }
 
 // Reads N, N-M, N+, N~, *~ or :~, the last three with / for a regex. An insertion removes nothing, so its end sits one line before its start.
@@ -179,19 +164,18 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
   return false;
 }
 
-static bool parseRead(const std::string& rest, Query& query, std::string& error) {
-  for (const std::string& token : words(rest)) {
-    Range range;
+// A read header is "PATH [N-M]...". The ranges come off its end, so the path before them can hold spaces.
+static bool parseRead(std::string rest, Query& query, std::string& error) {
+  Range range;
 
-    if (!query.reads.empty() && parseLines(token, range)) {
-      query.reads.back().ranges.push_back(range);
-      continue;
-    }
-
-    query.reads.push_back({token, {}});
+  for (size_t space = rest.rfind(' '); space != std::string::npos && parseLines(rest.substr(space + 1), range); space = rest.rfind(' ')) {
+    query.read.ranges.insert(query.read.ranges.begin(), range);
+    rest = trimmed(rest.substr(0, space));
   }
 
-  if (query.reads.empty()) error = "read needs a file";
+  query.read.path = rest;
+
+  if (rest.empty()) error = "read needs a file";
 
   return error.empty();
 }
@@ -309,11 +293,11 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
       Query query;
       query.find = true;
       query.regex = verb == "find/";
-      query.paths = words(rest);
+      query.place = rest;
       spec.queries.push_back(query);
       lastFind = spec.queries.size();
 
-      if (query.paths.empty()) return fail("find needs a place to look");
+      if (rest.empty()) return fail("find needs a place to look");
 
       continue;
     }

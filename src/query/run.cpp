@@ -134,16 +134,12 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   size_t unprintedFiles = 0;
   std::string required = query.regex ? requiredText(query.text) : query.text;
 
-  for (const std::string& place : query.paths) {
-    if (expandPlace(place, files, error)) continue;
-
+  if (!expandPlace(query.place, files, error)) {
     output << error << "\n";
-    error.clear();
-    succeeded = false;
+    return false;
   }
 
   std::sort(files.begin(), files.end());
-  files.erase(std::unique(files.begin(), files.end()), files.end());
 
   for (const std::string& file : files) {
     Document document;
@@ -218,28 +214,16 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 }
 
 bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found) {
-  size_t reads = 0;
-  bool finds = false;
   bool succeeded = true;
   found.assign(queries.size(), {});
 
-  for (const Query& query : queries) {
-    reads += query.reads.size();
-    finds = finds || query.find;
-  }
-
   // A lone read prints bare numbered lines; with more than one thing to show, each file read is headed by its path.
-  bool headed = reads > 1 || (reads > 0 && finds);
+  bool headed = queries.size() > 1;
 
   for (size_t index = 0; index < queries.size(); index++) {
-    if (queries[index].find) {
-      succeeded = runFind(queries[index], seen, output, found[index]) && succeeded;
-      continue;
-    }
-
-    for (const Read& read : queries[index].reads) {
-      succeeded = runRead(read, headed, seen, output) && succeeded;
-    }
+    const Query& query = queries[index];
+    bool passed = query.find ? runFind(query, seen, output, found[index]) : runRead(query.read, headed, seen, output);
+    succeeded = succeeded && passed;
   }
 
   return succeeded;
