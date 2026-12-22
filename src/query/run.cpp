@@ -3,59 +3,47 @@
 #include "seen/seen.hpp"
 
 #include <algorithm>
-#include <iostream>
+#include <ostream>
 
 constexpr size_t printLimit = 200;
 constexpr size_t widthLimit = 300;
 
-// A line that never reached the caller must not count as read, so the record is saved only once the lines are out.
-static bool save(const Document& document, const Record& record, const std::string& directory) {
-  if (!std::cout.flush()) {
-    std::cerr << document.name << ": cannot print\n";
-    return false;
-  }
-
-  if (saveRecord(directory, document.path, record.lines)) return true;
-
-  std::cerr << document.name << ": its record of read lines was not saved\n";
-  return false;
-}
-
-static bool runRead(const Read& read, bool headed, const std::string& directory) {
+static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& output) {
   Document document;
 
   if (!load(read.path, document)) {
-    std::cerr << read.path << ": cannot read\n";
+    output << read.path << ": cannot read\n";
     return false;
   }
 
   size_t count = document.lines.size();
-  Record record = loadRecord(directory, document);
+  Record record = loadRecord(&seen, document);
   std::vector<Range> ranges = read.ranges;
   bool succeeded = true;
   size_t last = 0;
 
   if (ranges.empty() && count > 0) ranges.push_back({1, count});
 
-  if (headed) std::cout << "== " << read.path << "\n";
+  if (headed) output << "== " << read.path << "\n";
 
   for (const Range& range : ranges) {
     if (range.first > count) {
-      std::cerr << read.path << ": " << range.first << " is past the last line, " << count << "\n";
+      output << read.path << ": " << range.first << " is past the last line, " << count << "\n";
       succeeded = false;
       break;
     }
 
     for (size_t number = range.first; number <= std::min(range.second, count); number++) {
-      std::cout << number << "\t" << document.lines[number - 1] << "\n";
+      output << number << "\t" << document.lines[number - 1] << "\n";
       record.lines[number - 1] |= seenBit;
       last = std::max(last, number);
     }
   }
 
-  if (succeeded && last < count) std::cout << count << " lines\n";
+  if (succeeded && last < count) output << count << " lines\n";
 
-  return save(document, record, directory) && succeeded;
+  seen[document.path] = record.lines;
+  return succeeded;
 }
 
 // The longest run of text every match of a regex must hold, so lines without it can skip std::regex, which is slow.
@@ -119,7 +107,7 @@ static bool matches(const Query& query, const std::string& required, const std::
   return query.regex ? std::regex_search(line, query.pattern) : true;
 }
 
-static bool runFind(const Query& query, const std::string& directory, std::vector<Found>& found) {
+static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::vector<Found>& found) {
   std::vector<std::string> files;
   std::string error;
   bool succeeded = true;
@@ -131,7 +119,7 @@ static bool runFind(const Query& query, const std::string& directory, std::vecto
   for (const std::string& place : query.paths) {
     if (expandPlace(place, files, error)) continue;
 
-    std::cerr << error << "\n";
+    output << error << "\n";
     error.clear();
     succeeded = false;
   }
@@ -143,7 +131,7 @@ static bool runFind(const Query& query, const std::string& directory, std::vecto
     Document document;
 
     if (!load(file, document)) {
-      std::cerr << file << ": cannot read\n";
+      output << file << ": cannot read\n";
       succeeded = false;
       continue;
     }
@@ -160,13 +148,13 @@ static bool runFind(const Query& query, const std::string& directory, std::vecto
         if (matches(query, required, document.lines[index])) hits.lines.push_back(index + 1);
       }
     } catch (const std::regex_error& failure) {
-      std::cerr << file << ": find regex failed: " << failure.what() << "\n";
+      output << file << ": find regex failed: " << failure.what() << "\n";
       return false;
     }
 
     if (hits.lines.empty()) continue;
 
-    Record record = loadRecord(directory, document);
+    Record record = loadRecord(&seen, document);
     size_t shown = 0;
 
     for (size_t number : hits.lines) {
@@ -187,7 +175,9 @@ static bool runFind(const Query& query, const std::string& directory, std::vecto
         }
       }
 
-      std::cout << file << ":" << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
+      if (shown == 0) output << "== " << file << "\n";
+
+      output << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
 
       if (width == line.size()) record.lines[number - 1] |= seenBit;
 
@@ -197,19 +187,19 @@ static bool runFind(const Query& query, const std::string& directory, std::vecto
 
     if (shown < hits.lines.size()) unprintedFiles++;
 
-    if (shown > 0 && !save(document, record, directory)) succeeded = false;
+    if (shown > 0) seen[document.path] = record.lines;
 
     found.push_back(hits);
   }
 
-  if (found.empty() && succeeded) std::cout << "no line holds \"" << query.text << "\"\n";
+  if (found.empty() && succeeded) output << "no line holds \"" << query.text << "\"\n";
 
-  if (unprinted > 0) std::cout << "... " << unprinted << " more lines in " << unprintedFiles << (unprintedFiles == 1 ? " file\n" : " files\n");
+  if (unprinted > 0) output << "... " << unprinted << " more lines in " << unprintedFiles << (unprintedFiles == 1 ? " file\n" : " files\n");
 
   return succeeded;
 }
 
-bool runQueries(const std::vector<Query>& queries, const std::string& directory, std::vector<std::vector<Found>>& found) {
+bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found) {
   size_t reads = 0;
   bool finds = false;
   bool succeeded = true;
@@ -225,12 +215,12 @@ bool runQueries(const std::vector<Query>& queries, const std::string& directory,
 
   for (size_t index = 0; index < queries.size(); index++) {
     if (queries[index].find) {
-      succeeded = runFind(queries[index], directory, found[index]) && succeeded;
+      succeeded = runFind(queries[index], seen, output, found[index]) && succeeded;
       continue;
     }
 
     for (const Read& read : queries[index].reads) {
-      succeeded = runRead(read, headed, directory) && succeeded;
+      succeeded = runRead(read, headed, seen, output) && succeeded;
     }
   }
 

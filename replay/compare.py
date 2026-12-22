@@ -5,11 +5,12 @@ from collections import Counter
 
 guard_length = int(sys.argv[2]) if len(sys.argv) > 2 else 16
 anchor_length = 6
+# What each call costs on top of its text. Edit and txt are tool calls, priced by their argument values alone, and txt's key is one of those.
 wrappers = {
   "Python heredoc": "python3 - <<'EOF'\np=''; s=open(p).read()\nold=''''''\nnew=''''''\nassert s.count(old)==1\nopen(p,'w').write(s.replace(old,new))\nEOF\n",
   "perl -0pi": "perl -0pi -e 's/\\Q\\E//' \n",
   "literal binary": "agent-replace  '' ''\n",
-  "txt": "txt <<'EOF'\nEOF\n",
+  "txt": "abcd",
   "sed": "sed -i '' '' \n",
 }
 

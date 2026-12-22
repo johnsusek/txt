@@ -4,11 +4,18 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <sys/file.h>
+#include <unistd.h>
+
+FolderLocks::~FolderLocks() {
+  for (int handle : handles) {
+    close(handle);
+  }
+}
 
 // A file's own inode is no use to lock, since the rename that ends an edit puts a new one in its place, so the lock goes on its folder.
 // A file not made yet locks the nearest folder that exists, which is where a second call making it would look too.
-// The locks are taken in sorted order so two calls can never wait on each other, and the kernel drops them when the process exits.
-bool lockFolders(const std::vector<std::string>& paths, std::string& error) {
+// The locks are taken in sorted order so two calls can never wait on each other, and closing a handle drops its lock.
+bool lockFolders(const std::vector<std::string>& paths, FolderLocks& locks, std::string& error) {
   std::vector<std::string> folders;
 
   for (const std::string& path : paths) {
@@ -31,6 +38,8 @@ bool lockFolders(const std::vector<std::string>& paths, std::string& error) {
 
   for (const std::string& folder : folders) {
     int handle = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+    if (handle >= 0) locks.handles.push_back(handle);
 
     if (handle >= 0 && flock(handle, LOCK_EX) == 0) continue;
 

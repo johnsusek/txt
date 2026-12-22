@@ -3,12 +3,10 @@
 #include <algorithm>
 #include <istream>
 
-const char* usage = R"(usage: txt [KEY] < SPEC          run a spec
-       txt [KEY] 'SPEC'          run a spec given as one argument, starting with @@
-       COMMAND | txt 'FILTER'    filter the lines piped in
+const char* usage = R"(Reads, searches and edits text files by line number. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes.
 
   @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end), then "COUNT lines" if the last line went unprinted
-  @@ find PLACE...             print each line that holds the text on the next line, as PATH:N<tab>LINE
+  @@ find PLACE...             print each line that holds the text on the next line, numbered, under "== PATH" for its file
   @@ find/ PLACE...            find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
   @@ PATH N-M FIRST ... LAST   replace lines N to M with the lines that follow
@@ -21,9 +19,7 @@ const char* usage = R"(usage: txt [KEY] < SPEC          run a spec
   @@ N-M FIRST ... LAST        the same file as the header before
   A / after ~ (N~/, *~/, :~/) reads the old text as a regex.
 
-  FILTER steps, joined by ";":  keep /RE/   drop /RE/   around /RE/ N   head N   tail N
-
-A read or find without a key prints "key KEY" first. Keep that key, pass it on every later call, and never hand it to another agent, which gets its own.
+A read or find without `key` prints "key KEY" first. Keep that key, pass it as `key` on every later call, and never hand it to another agent, which gets its own.
 N and N-M replace, and write replaces a file, only lines read, found or written under your key. If anything else changed the file since, the lines from that change down have to be read again.
 A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; a cut line does not count as read.
 FIRST and LAST are how line N and line M start, leading whitespace aside. Leave one out for a blank line.
@@ -31,8 +27,8 @@ N~ and :~ need their old text exactly once on the line, and *~ at least once in 
 A regex is ECMAScript and matches within one line; $1 in the new text is its first group and $$ a dollar sign.
 No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@.
 Reads and finds print in spec order and see the files as they were before the call; line numbers are those too. Edits and writes come after them, and nothing is written, in any file, unless every check passes.
-Success prints only what *~ changed and how far lines moved: "PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down.
-)";
+Success prints only what *~ changed and how far lines moved: "PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down. A call with nothing else to print says "ok".
+A relative PATH starts at the folder the server was started in.)";
 
 std::string trimmed(const std::string& text) {
   size_t first = text.find_first_not_of(" \t\r");
@@ -42,7 +38,7 @@ std::string trimmed(const std::string& text) {
   return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
 }
 
-bool parseLines(const std::string& token, Range& range) {
+static bool parseLines(const std::string& token, Range& range) {
   size_t dash = token.find('-');
   std::string first = token.substr(0, dash);
   std::string last = dash == std::string::npos ? first : token.substr(dash + 1);
@@ -61,7 +57,7 @@ bool parseLines(const std::string& token, Range& range) {
 }
 
 // The search can throw too: a regex that takes too many steps is only found out when it runs.
-bool compile(const std::string& text, std::regex& pattern, std::string& error) {
+static bool compile(const std::string& text, std::regex& pattern, std::string& error) {
   try {
     pattern = std::regex(text);
 
@@ -276,6 +272,9 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
 
     if (more && line.rfind("@@ ", 0) != 0) {
       number++;
+
+      if (line.rfind("@@", 0) == 0) return fail("a header needs a space after its @@, and a text line that starts with @@ is written \\@@");
+
       // One backslash comes off any run of them in front of @@, so a text line can itself start with \@@.
       size_t marker = line.find_first_not_of('\\');
       bool escaped = marker != std::string::npos && marker > 0 && line.compare(marker, 2, "@@") == 0;

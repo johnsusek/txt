@@ -1,0 +1,9 @@
+#pragma once
+
+#include "seen/seen.hpp"
+
+#include <iosfwd>
+#include <string>
+
+// Runs one spec, under a key or with an empty one, and writes all it has to say to output. False if any part failed, and then no file was changed.
+bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::ostream& output);

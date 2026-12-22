@@ -1,20 +1,39 @@
 #!/bin/bash
-# Runs txt on small fixtures and compares the files, reports and exit codes it leaves.
+# Starts one txt server, sends it specs over small fixtures and compares the files and replies it leaves.
 set -u
 tool="$(cd "$(dirname "$0")/.." && pwd)/build/txt"
 work="$(mktemp -d)"
+pipes="$(mktemp -d)"
 failures=0
 cd "$work" || exit 2
-export TMPDIR="$work/tmp"
-mkdir -p "$TMPDIR"
 
-# Every call below runs under one key, as one agent would, unless a test names the tool itself.
+# One server answers the whole run, since it keeps every key's record of read lines in memory.
+mkfifo "$pipes/requests" "$pipes/replies"
+"$tool" < "$pipes/requests" > "$pipes/replies" &
+exec 3> "$pipes/requests" 4< "$pipes/replies"
+
+# Sends one JSON-RPC message and leaves the line that answers it in $reply.
+send() {
+  printf '%s\n' "$1" >&3
+  IFS= read -r reply <&4
+}
+
+# Runs a spec, the second argument or else standard input, under a key or with an empty one, and prints what the tool said.
+# Fails if the tool marked its result as an error.
+as() {
+  local spec="${2-$(cat)}"
+  send "$(jq -cn --arg key "$1" --arg spec "$spec" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "txt", arguments: ({spec: $spec} + if $key == "" then {} else {key: $key} end)}}')"
+  jq -r '.result.content[0].text' <<< "$reply"
+  [ "$(jq '.result.isError' <<< "$reply")" == "false" ]
+}
+
+# Every call below runs under one key, as one agent would, unless a test names another.
 printf 'seed\n' > seed.txt
-key=$("$tool" '@@ read seed.txt' | head -1)
+key=$(as "" '@@ read seed.txt' | head -1)
 key=${key#key }
 
 run() {
-  "$tool" "$key" "$@"
+  as "$key" "$@"
 }
 
 # Writes the sample file and reads it, since a range edit needs its lines printed first.
@@ -60,33 +79,33 @@ check "batch: file" "$(printf '%s\n' 'import AppKit' '' 'struct Point {' '  var 
 
 fixture sample.swift
 fixture untouched.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 5 var x
   var x = 1
 EOF
 )
-check "stale guard: exit code" 1 $?
+check "stale guard: status" 1 $?
 check "stale guard: message" 'sample.swift:5 expected "var x", found "var y = 0"; line 4 starts with it' "$report"
 check "stale guard: file untouched" "$(cat untouched.swift)" "$(cat sample.swift)"
 
 fixture one.swift
-run > /dev/null 2>&1 <<'EOF'
+run > /dev/null <<'EOF'
 @@ one.swift 1 import
 import AppKit
 @@ sample.swift 1 nope
 x
 EOF
-check "two files, one stale: exit code" 1 $?
+check "two files, one stale: status" 1 $?
 check "two files, one stale: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 3-6 struct ... }
 struct Point {}
 @@ 4 var x
   var x = 1
 EOF
 )
-check "overlap: exit code" 1 $?
+check "overlap: status" 1 $?
 check "overlap: message" "sample.swift: 4 overlaps 3-6" "$report"
 
 run > /dev/null <<'EOF'
@@ -161,21 +180,25 @@ run > /dev/null <<'EOF'
 EOF
 check "escaped \\@@ line" '\@@ kept' "$(sed -n 2p sample.swift)"
 
+report=$(run $'@@ find sample.swift\n@@')
+check "unescaped @@ text: status" 1 $?
+check "unescaped @@ text: message" 'spec line 2: a header needs a space after its @@, and a text line that starts with @@ is written \@@' "$report"
+
 fixture sample.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 4-5 var x
   var x = 1
 EOF
 )
-check "range without end guard: exit code" 2 $?
+check "range without end guard: status" 1 $?
 check "range without end guard: message" "spec line 1: 4-5 needs FIRST ... LAST" "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 40 x
 y
 EOF
 )
-check "past the end: exit code" 1 $?
+check "past the end: status" 1 $?
 check "past the end: message" "sample.swift: 40 is past the last line, 10" "$report"
 check "failed calls left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
 
@@ -187,42 +210,42 @@ x = 10
 Point()
 EOF
 )
-check "substitute: prints nothing" "" "$report"
+check "substitute: says only ok" "ok" "$report"
 check "substitute: lines" "$(printf '%s\n' '  var x = 10' '  print()')" "$(sed -n '4p;9p' sample.swift)"
 
 fixture sample.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 5~
 x = 0
 x = 1
 EOF
 )
-check "stale substitute: exit code" 1 $?
+check "stale substitute: status" 1 $?
 check "stale substitute: message" 'sample.swift:5 lacks "x = 0", found "var y = 0"; line 4 has it' "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 9~
 in
 on
 EOF
 )
-check "ambiguous substitute: exit code" 1 $?
+check "ambiguous substitute: status" 1 $?
 check "ambiguous substitute: message" 'sample.swift:9 has "in" 2 times' "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 4~ var x
 x = 0
 x = 1
 EOF
 )
-check "substitute with a guard: exit code" 2 $?
+check "substitute with a guard: status" 1 $?
 check "substitute with a guard: message" "spec line 1: 4~ takes no guard" "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 4~
 EOF
 )
-check "substitute without text: exit code" 2 $?
+check "substitute without text: status" 1 $?
 check "substitute without text: message" "sample.swift: 4~ takes the old text on one line and the new text on the next" "$report"
 check "failed substitutes left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
 
@@ -232,20 +255,20 @@ check "print: numbered lines, then the count" "$(printf '3\tstruct Point {\n4\t 
 report=$(run '@@ read sample.swift 9-')
 check "print: open range" "$(printf '9\t  print(Point())\n10\t}')" "$report"
 
-report=$(run '@@ read sample.swift 11-' 2>&1)
+report=$(run '@@ read sample.swift 11-')
 check "print: open range past the end" "sample.swift: 11 is past the last line, 10" "$report"
 
 printf '%s\n' 'a' 'b' 'c' 'd' > fresh.txt
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ fresh.txt 2-3 b ... c
 x
 EOF
 )
-check "unread range: exit code" 1 $?
+check "unread range: status" 1 $?
 check "unread range: message" "fresh.txt:2 was not read" "$report"
 
 run '@@ read fresh.txt 2-3' > /dev/null
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ fresh.txt 1-2 a ... b
 x
 EOF
@@ -253,25 +276,15 @@ EOF
 check "partly read range: message" "fresh.txt:1 was not read" "$report"
 check "unread ranges left the file alone" "$(printf '%s\n' 'a' 'b' 'c' 'd')" "$(cat fresh.txt)"
 
-printf '%s\n' 'a' 'b' > unseen.txt
-run '@@ read unseen.txt' >&- 2> /dev/null
-check "print to a closed output: exit code" 1 $?
-report=$(run 2>&1 <<'EOF'
-@@ unseen.txt 1 a
-x
-EOF
-)
-check "print to a closed output: lines do not count as read" "unseen.txt:1 was not read" "$report"
-
 printf '%s\n' 'func run() {' '  step(1)' '  step(2)' '}' > middle.txt
 run '@@ read middle.txt' > /dev/null
 printf '%s\n' 'func run() {' '  step(1)' '  step(3)' '}' > middle.txt
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ middle.txt 1-4 func run ... }
 func run() {}
 EOF
 )
-check "changed middle: exit code" 1 $?
+check "changed middle: status" 1 $?
 check "changed middle: message" "middle.txt:3 changed since it was read" "$report"
 check "changed middle: file untouched" "$(printf '%s\n' 'func run() {' '  step(1)' '  step(3)' '}')" "$(cat middle.txt)"
 
@@ -281,13 +294,13 @@ run > /dev/null <<'EOF'
   var w = 0
   var v = 0
 EOF
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 4-7 var w ... var y
   var only = 0
 @@ 10-12 func ... }
 EOF
 )
-check "record follows an edit: exit code" 0 $?
+check "record follows an edit: status" 0 $?
 check "record follows an edit: report" "sample.swift: -3 from 8" "$report"
 check "record follows an edit: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var only = 0' '}' '')" "$(cat sample.swift)"
 
@@ -301,13 +314,13 @@ EOF
 check "swap everywhere: report" "letters.txt: 3 swapped" "$report"
 check "swap everywhere: file" "$(printf '%s\n' 'aYYbYYc' 'YY' 'none')" "$(cat letters.txt)"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ letters.txt *~
 X
 Z
 EOF
 )
-check "swap everywhere, no hit: exit code" 1 $?
+check "swap everywhere, no hit: status" 1 $?
 check "swap everywhere, no hit: message" 'letters.txt lacks "X"' "$report"
 
 fixture sample.swift
@@ -323,7 +336,7 @@ check "swap everywhere beside a range: report" "sample.swift: 1 swapped, -3 from
 check "swap everywhere beside a range: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point { var x = 0 }' '' 'func main() {' '  print(Spot())' '}')" "$(cat sample.swift)"
 
 fixture sample.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 9~
 Point()
 Point(x: 1)
@@ -332,7 +345,7 @@ Point
 Spot
 EOF
 )
-check "swap everywhere on a swapped line: exit code" 1 $?
+check "swap everywhere on a swapped line: status" 1 $?
 check "swap everywhere on a swapped line: message" "sample.swift: *~ overlaps 9~" "$report"
 check "swap everywhere on a swapped line: file untouched" "$(cat untouched.swift)" "$(cat sample.swift)"
 
@@ -349,25 +362,25 @@ check "regex: report" "sample.swift: 2 swapped" "$report"
 check "regex: lines" "$(printf '%s\n' '  let x: Int = 0' '  let y: Int = 0' '  debugPrint(Point())')" "$(sed -n '4p;5p;9p' sample.swift)"
 
 fixture sample.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift *~/
 [unclosed
 x
 EOF
 )
-check "bad regex: exit code" 2 $?
+check "bad regex: status" 1 $?
 check "bad regex: message" "sample.swift: *~/ has a bad regex" "${report:0:33}"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift *~/
 x*
 y
 EOF
 )
-check "empty regex: exit code" 2 $?
+check "empty regex: status" 1 $?
 check "empty regex: message" "sample.swift: *~/ regex matches empty text" "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ sample.swift 9~/
 \w+
 name
@@ -377,57 +390,57 @@ check "ambiguous regex: message" 'sample.swift:9 has "\w+" 2 times' "$report"
 check "failed regexes left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
 
 printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab' > slow.txt
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ slow.txt *~/
 (a+)+b
 X
 EOF
 )
-check "regex that gives up, everywhere: exit code" 1 $?
+check "regex that gives up, everywhere: status" 1 $?
 check "regex that gives up, everywhere: message" "slow.txt: *~/ regex failed" "${report:0:26}"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ slow.txt 1~/
 (a+)+b
 X
 EOF
 )
-check "regex that gives up, on a line: exit code" 1 $?
+check "regex that gives up, on a line: status" 1 $?
 check "regex that gives up, on a line: message" "slow.txt: 1~/ regex failed" "${report:0:26}"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ slow.txt *~/
 ((a?){100}){100}
 X
 EOF
 )
-check "regex that gives up on empty text: exit code" 2 $?
+check "regex that gives up on empty text: status" 1 $?
 check "regex that gives up on empty text: message" "slow.txt: *~/ has a bad regex" "${report:0:29}"
 check "regexes that gave up left the file alone" "$(printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab')" "$(cat slow.txt)"
 
 fixture one.swift
 chmod 444 sample.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ one.swift 1 import
 import AppKit
 @@ sample.swift 1 import
 import AppKit
 EOF
 )
-check "unwritable second file: exit code" 2 $?
+check "unwritable second file: status" 1 $?
 check "unwritable second file: message" "sample.swift: cannot write" "$report"
 check "unwritable second file: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
 chmod 644 sample.swift
 
 chflags uchg sample.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ one.swift 1 import
 import AppKit
 @@ sample.swift 1 import
 import AppKit
 EOF
 )
-check "locked second file: exit code" 2 $?
+check "locked second file: status" 1 $?
 check "locked second file: message" "sample.swift: cannot write" "$report"
 check "locked second file: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
 chflags nouchg sample.swift
@@ -436,14 +449,14 @@ check "no temporary files left" "" "$(ls | grep '\.txt-')"
 # This ACL lets the copy be written and refuses the rename over the original. The copy carries the same ACL.
 fixture kept.swift
 chmod +a "everyone deny delete" kept.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ one.swift 1 import
 import AppKit
 @@ kept.swift 1 import
 import AppKit
 EOF
 )
-check "refused rename: exit code" 2 $?
+check "refused rename: status" 1 $?
 check "refused rename: message" "kept.swift: cannot replace" "$report"
 check "refused rename: first file put back" "$(cat untouched.swift)" "$(cat one.swift)"
 check "refused rename: no temporary files left" "" "$(ls | grep '\.txt-')"
@@ -462,97 +475,97 @@ check "symlink: target edited" "import AppKit" "$(head -1 real.swift)"
 check "mode kept" "755" "$(stat -f %Lp real.swift)"
 check "extended attribute kept" "kept" "$(xattr -p user.note real.swift)"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ real.swift 2
 // one
 @@ link.swift 3 struct
 // two
 EOF
 )
-check "one file under two names: exit code" 1 $?
+check "one file under two names: status" 1 $?
 check "one file under two names: message" "link.swift names the same file as real.swift" "$report"
 
 ln real.swift hard.swift
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ real.swift 2
 // one
 @@ hard.swift 3 struct
 // two
 EOF
 )
-check "one file under two hard links: exit code" 1 $?
+check "one file under two hard links: status" 1 $?
 check "one file under two hard links: message" "hard.swift names the same file as real.swift" "$report"
 check "one file under two hard links: still one file" "2" "$(stat -f %l real.swift)"
 
 printf '%s\n' 'one' 'two' 'three' > shared.txt
-first=$("$tool" '@@ read shared.txt')
+first=$(as "" '@@ read shared.txt')
 mine=$(echo "$first" | head -1)
 mine=${mine#key }
 check "read without a key: lines follow the key" "$(printf '1\tone\n2\ttwo\n3\tthree')" "$(echo "$first" | tail -n +2)"
-other=$("$tool" '@@ read shared.txt' | head -1)
+other=$(as "" '@@ read shared.txt' | head -1)
 other=${other#key }
 check "read without a key: each gets its own" "2" "$(printf '%s\n' "$mine" "$other" | sort -u | grep -c '^[a-z][a-z0-9][a-z0-9][a-z0-9]$')"
-check "read under a key: no key line" "$(printf '2\ttwo\n3 lines')" "$("$tool" "$mine" '@@ read shared.txt 2')"
+check "read under a key: no key line" "$(printf '2\ttwo\n3 lines')" "$(as "$mine" '@@ read shared.txt 2')"
 
-"$tool" "$other" > /dev/null <<'EOF'
+as "$other" > /dev/null <<'EOF'
 @@ shared.txt 2 two
 TWO
 EOF
-report=$("$tool" "$mine" 2>&1 <<'EOF'
+report=$(as "$mine" <<'EOF'
 @@ shared.txt 2 TWO
 mine
 EOF
 )
-check "another key's edit does not vouch: exit code" 1 $?
+check "another key's edit does not vouch: status" 1 $?
 check "another key's edit does not vouch: message" "shared.txt:2 changed since it was read" "$report"
 check "another key's edit does not vouch: file" "$(printf '%s\n' 'one' 'TWO' 'three')" "$(cat shared.txt)"
 
 printf '%s\n' '{' 'x' '}' 'y' '}' > braces.txt
-"$tool" "$mine" '@@ read braces.txt' > /dev/null
-"$tool" "$other" > /dev/null <<'EOF'
+as "$mine" '@@ read braces.txt' > /dev/null
+as "$other" > /dev/null <<'EOF'
 @@ braces.txt 1+ {
 n1
 n2
 EOF
-report=$("$tool" "$mine" 2>&1 <<'EOF'
+report=$(as "$mine" <<'EOF'
 @@ braces.txt 5 }
 } // end
 EOF
 )
-check "lines another key moved: exit code" 1 $?
+check "lines another key moved: status" 1 $?
 check "lines another key moved: message" "braces.txt:5 has to be read again: line 2 changed since it was read" "$report"
 
-"$tool" "$mine" '@@ read braces.txt 5' > /dev/null
-"$tool" "$mine" > /dev/null <<'EOF'
+as "$mine" '@@ read braces.txt 5' > /dev/null
+as "$mine" > /dev/null <<'EOF'
 @@ braces.txt 5 }
 } // end
 EOF
 check "lines another key moved: pass once read again" "} // end" "$(sed -n 5p braces.txt)"
 
-report=$("$tool" 2>&1 <<'EOF'
+report=$(as "" <<'EOF'
 @@ braces.txt 1 {
 open
 EOF
 )
-check "range edit without a key: exit code" 2 $?
+check "range edit without a key: status" 1 $?
 check "range edit without a key: message" "braces.txt: 1 needs your key, which a read or find prints" "$report"
 
-"$tool" > /dev/null <<'EOF'
+as "" > /dev/null <<'EOF'
 @@ braces.txt 4~
 x
 z
 EOF
 check "swap without a key" "z" "$(sed -n 4p braces.txt)"
 
-report=$("$tool" "$mine" 2>&1 <<'EOF'
+report=$(as "$mine" <<'EOF'
 @@ braces.txt 5 }
 }
 EOF
 )
 check "edit without the key leaves its holder to read again" "braces.txt:5 has to be read again: line 4 changed since it was read" "$report"
 
-report=$("$tool" zzzz '@@ read braces.txt' 2>&1)
-check "unknown key: exit code" 2 $?
+report=$(as zzzz '@@ read braces.txt')
+check "unknown key: status" 1 $?
 check "unknown key: message" "unknown key zzzz: a read or find without a key prints a new one" "$report"
 
 mkdir -p tree/src/deep tree/.hidden
@@ -562,22 +575,22 @@ printf '%s\n' 'old() hidden' > tree/.hidden/three.swift
 printf '%s\n' 'old() text' > tree/src/notes.md
 
 report=$(run $'@@ find tree\nold(')
-check "find in a folder: hidden folders skipped" "$(printf '%s\n' 'tree/src/deep/two.swift:1	old() here' 'tree/src/notes.md:1	old() text' 'tree/src/one.swift:1	let a = old(1)' 'tree/src/one.swift:3	let c = old(3)')" "$report"
+check "find in a folder: hidden folders skipped" "$(printf '%s\n' '== tree/src/deep/two.swift' '1	old() here' '== tree/src/notes.md' '1	old() text' '== tree/src/one.swift' '1	let a = old(1)' '3	let c = old(3)')" "$report"
 
 report=$(run $'@@ find tree/src/*.swift\nold(')
-check "find with a glob: * stays in its folder" "$(printf '%s\n' 'tree/src/one.swift:1	let a = old(1)' 'tree/src/one.swift:3	let c = old(3)')" "$report"
+check "find with a glob: * stays in its folder" "$(printf '%s\n' '== tree/src/one.swift' '1	let a = old(1)' '3	let c = old(3)')" "$report"
 
 report=$(run $'@@ find tree/**/*.{swift,md}\nold()')
-check "find with ** and braces" "$(printf '%s\n' 'tree/src/deep/two.swift:1	old() here' 'tree/src/notes.md:1	old() text')" "$report"
+check "find with ** and braces" "$(printf '%s\n' '== tree/src/deep/two.swift' '1	old() here' '== tree/src/notes.md' '1	old() text')" "$report"
 
 report=$(run $'@@ find/ tree/src/one.swift\nold\\(\\d\\)')
-check "find with a regex" "$(printf '%s\n' 'tree/src/one.swift:1	let a = old(1)' 'tree/src/one.swift:3	let c = old(3)')" "$report"
+check "find with a regex" "$(printf '%s\n' '== tree/src/one.swift' '1	let a = old(1)' '3	let c = old(3)')" "$report"
 
 report=$(run $'@@ find tree\nnowhere')
 check "find with no match" 'no line holds "nowhere"' "$report"
 
-report=$(run $'@@ find nothing/*.swift\nold' 2>&1)
-check "find in a place with no files: exit code" 1 $?
+report=$(run $'@@ find nothing/*.swift\nold')
+check "find in a place with no files: status" 1 $?
 check "find in a place with no files: message" "nothing/*.swift matches no file" "$report"
 
 run > /dev/null <<'EOF'
@@ -598,7 +611,7 @@ var
 EOF
 check "% *~ swaps in found files" "$(printf '%s\n' 'var a = new(1)' 'var b = keep(2)' 'var c = new(3)')" "$(cat tree/src/one.swift)"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ find tree/src
 absent
 @@ % *~
@@ -606,10 +619,10 @@ a
 b
 EOF
 )
-check "% after an empty find: exit code" 1 $?
+check "% after an empty find: status" 1 $?
 check "% after an empty find: message" "$(printf '%s\n' 'no line holds "absent"' '%: the find before it matched nothing')" "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ % *~
 a
 b
@@ -627,8 +640,8 @@ check "found lines count as read" "$(printf '%s\n' 'alpha' 'BETA' 'gamma')" "$(c
 
 printf 'short\n%0400d\n' 0 > wide.txt
 report=$(run $'@@ find wide.txt\n0')
-check "find cuts a wide line" "wide.txt:2	$(printf '%0300d' 0)..." "$report"
-report=$(run 2>&1 <<'EOF'
+check "find cuts a wide line" "$(printf '%s\n' '== wide.txt' "2	$(printf '%0300d' 0)...")" "$report"
+report=$(run <<'EOF'
 @@ wide.txt 2 0
 x
 EOF
@@ -642,17 +655,17 @@ check "find prints 200 lines at most" "... 50 more lines in 1 file" "$report"
 report=$(run $'@@ read found.txt 1\n@@ read wide.txt 1')
 check "two reads are headed by their paths" "$(printf '%s\n' '== found.txt' '1	alpha' '3 lines' '== wide.txt' '1	short' '2 lines')" "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ read found.txt 9
 @@ found.txt 1 alpha
 x
 EOF
 )
-check "a failed read stops the edits: exit code" 1 $?
+check "a failed read stops the edits: status" 1 $?
 check "a failed read stops the edits: message" "$(printf '%s\n' 'found.txt: 9 is past the last line, 3' 'nothing edited, since a read or find failed')" "$report"
 check "a failed read stops the edits: file" "alpha" "$(head -1 found.txt)"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ read found.txt
 @@ found.txt 1 alpha
 first
@@ -675,15 +688,15 @@ EOF
 check "written lines count as read" "uno" "$(head -1 made/new.txt)"
 
 printf '%s\n' 'a' 'b' > unread.txt
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ write unread.txt
 c
 EOF
 )
-check "write over an unread file: exit code" 1 $?
+check "write over an unread file: status" 1 $?
 check "write over an unread file: message" "unread.txt: read all of it before writing over it" "$report"
 
-report=$("$tool" 2>&1 <<'EOF'
+report=$(as "" <<'EOF'
 @@ write unread.txt
 c
 EOF
@@ -697,7 +710,7 @@ c
 EOF
 check "write over a read file" "c" "$(cat unread.txt)"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ write unread.txt
 d
 @@ unread.txt 1 c
@@ -706,44 +719,19 @@ EOF
 )
 check "write and edit one file: message" "unread.txt is both written and edited" "$report"
 
-report=$(run 2>&1 <<'EOF'
+report=$(run <<'EOF'
 @@ read unread.txt
 stray
 EOF
 )
 check "text after a read: message" "spec line 1: text after a header that takes none" "$report"
 
-log=$(printf '%s\n' 'compiling a' 'warning: x' 'compiling b' 'error: y' 'compiling c' 'done')
-report=$(echo "$log" | "$tool" 'keep /warning|error/' 2>&1)
-check "filter keep" "$(printf '%s\n' 'warning: x' 'error: y' '... 4 of 6 lines cut')" "$report"
-
-report=$(echo "$log" | "$tool" 'drop /^compiling/; head 2' 2>/dev/null)
-check "filter drop then head" "$(printf '%s\n' 'warning: x' 'error: y')" "$report"
-
-report=$(echo "$log" | "$tool" 'tail 2' 2>/dev/null)
-check "filter tail" "$(printf '%s\n' 'compiling c' 'done')" "$report"
-
-report=$(echo "$log" | "$tool" 'around /warning|error/ 0' 2>/dev/null)
-check "filter around keeps a gap" "$(printf '%s\n' 'warning: x' '--' 'error: y')" "$report"
-
-report=$(echo "$log" | "$tool" 'around /error/ 1' 2>/dev/null)
-check "filter around with context" "$(printf '%s\n' 'compiling b' 'error: y' 'compiling c')" "$report"
-
-report=$(printf '%s\n' 'a/b' 'c' | "$tool" 'keep /a\/b/' 2>/dev/null)
-check "filter regex with an escaped slash" "a/b" "$report"
-
-report=$(echo "$log" | "$tool" 'keep /x/; sort' 2>&1)
-check "filter unknown step: exit code" 2 $?
-check "filter unknown step: message" 'unknown filter step "sort"; steps are keep /RE/, drop /RE/, around /RE/ N, head N, tail N' "$report"
-
-report=$(echo "$log" | "$tool" 'tail 9')
-check "filter that cuts nothing prints no note" "$log" "$report"
-
 # Another process holds the folder lock for a second; an edit in that folder has to wait for it.
 mkdir locked
 printf '%s\n' 'a' 'b' > locked/held.txt
 run '@@ read locked/held.txt' > /dev/null
 perl -e 'use Fcntl ":flock"; open(my $folder, "<", "locked") or die; flock($folder, LOCK_EX) or die; open(my $held, ">", "held") and close($held); sleep 1; open(my $done, ">", "released") and close($done);' &
+holder=$!
 
 until [ -e held ]; do
   sleep 0.05
@@ -752,8 +740,66 @@ done
 run $'@@ locked/held.txt 1 a\nx' > /dev/null
 check "edit waits for the folder lock" "released" "$(ls released 2>/dev/null)"
 check "edit after the lock" "$(printf '%s\n' x b)" "$(cat locked/held.txt)"
-wait
+wait "$holder"
 
-rm -rf "$work"
+perl -e 'use Fcntl ":flock"; open(my $folder, "<", "locked") or die; exit(flock($folder, LOCK_EX | LOCK_NB) ? 0 : 1);'
+check "the folder lock is let go once the call ends" 0 $?
+
+printf 'caf\xe9\nplain\n' > latin.txt
+report=$(run '@@ read latin.txt')
+check "bytes that are not UTF-8: shown as the replacement character" "$(printf '1\tcaf\xef\xbf\xbd\n2\tplain')" "$report"
+run > /dev/null <<'EOF'
+@@ latin.txt 2 plain
+PLAIN
+EOF
+check "bytes that are not UTF-8: kept on a line no edit touches" "636166e90a504c41494e0a" "$(xxd -p latin.txt)"
+
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"txt","arguments":{"spec":"@@ write escapes.txt\n\ud83d\ude00\t\"\\ \u00e9"}}}'
+check "JSON escapes in a spec reach the file as their characters" "$(printf '\xf0\x9f\x98\x80\t"\\ \xc3\xa9')" "$(cat escapes.txt)"
+
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"txt","arguments":{"spec":["@@ read seed.txt"]}}}'
+check "a spec that is no string" '["spec has to be a string, and so does key if there is one",true]' "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
+
+version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
+
+send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
+check "discover" '["probe","complete",["2026-07-28"],{},"txt"]' "$(jq -c '[.id, .result.resultType, .result.supportedVersions, .result.capabilities.tools, .result._meta["io.modelcontextprotocol/serverInfo"].name]' <<< "$reply")"
+
+send '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{'"$version"'}}'
+check "tools/list from a request that names its version" '["txt",["spec"],"complete",3600000,"public"]' "$(jq -c '[.result.tools[0].name, .result.tools[0].inputSchema.required, .result.resultType, .result.ttlMs, .result.cacheScope]' <<< "$reply")"
+
+send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"txt","arguments":{"spec":"@@ read seed.txt","key":"'"$key"'"},'"$version"'}}'
+check "tools/call from a request that names its version" '["1\tseed",false,"complete"]' "$(jq -c '[.result.content[0].text, .result.isError, .result.resultType]' <<< "$reply")"
+
+send '{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}}'
+check "a version it does not speak" '[4,-32022,["2026-07-28"],"1900-01-01"]' "$(jq -c '[.id, .error.code, .error.data.supported, .error.data.requested]' <<< "$reply")"
+
+send '{"jsonrpc":"2.0","id":5,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tests","version":"1"}}}'
+check "initialize keeps a version it speaks" '["2025-06-18",{},"txt"]' "$(jq -c '[.result.protocolVersion, .result.capabilities.tools, .result.serverInfo.name]' <<< "$reply")"
+
+send '{"jsonrpc":"2.0","id":6,"method":"initialize","params":{"protocolVersion":"1900-01-01","capabilities":{},"clientInfo":{"name":"tests","version":"1"}}}'
+check "initialize offers its newest handshake version for one it does not speak" "2025-11-25" "$(jq -r '.result.protocolVersion' <<< "$reply")"
+
+printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&3
+send '{"jsonrpc":"2.0","id":"after","method":"ping"}'
+check "a notification gets no reply" '{"id":"after","jsonrpc":"2.0","result":{}}' "$reply"
+
+send '{"jsonrpc":"2.0","id":7,"method":"tools/list"}'
+check "tools/list after a handshake" '["txt",null]' "$(jq -c '[.result.tools[0].name, .result.resultType]' <<< "$reply")"
+
+send 'not json'
+check "a line that is not JSON" '[null,-32700]' "$(jq -c '[.id, .error.code]' <<< "$reply")"
+
+send '{"jsonrpc":"2.0","id":8,"method":"resources/list"}'
+check "a method it lacks" '[8,-32601]' "$(jq -c '[.id, .error.code]' <<< "$reply")"
+
+send '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"other","arguments":{}}}'
+check "a tool it lacks" '[9,-32602]' "$(jq -c '[.id, .error.code]' <<< "$reply")"
+
+exec 3>&-
+wait
+check "the server exits once its input closes" 0 $?
+
+rm -rf "$work" "$pipes"
 echo "$failures failed"
 [ "$failures" -eq 0 ]

@@ -51,9 +51,8 @@ struct Spec {
   std::vector<FileEdits> files;
 };
 
+// How to write a spec, given to clients as the tool's description.
 extern const char* usage;
 
 std::string trimmed(const std::string& text);
-bool parseLines(const std::string& token, Range& range);
-bool compile(const std::string& text, std::regex& pattern, std::string& error);
 bool readSpec(std::istream& input, Spec& spec, std::string& error);

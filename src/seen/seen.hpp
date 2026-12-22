@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // A record belongs to one key and one file. It holds an entry for each line of the file as the key last read or edited it:
@@ -15,12 +16,17 @@ struct Record {
   size_t changedAt = 0;
 };
 
+// What one key has read: the stored lines of each file, under the path the file resolves to.
+using Seen = std::unordered_map<std::string, std::vector<uint64_t>>;
+
+// Every key handed out so far. They are kept in memory, so they last as long as the server does.
+using Keys = std::unordered_map<std::string, Seen>;
+
 uint64_t lineHash(const std::string& line);
-bool isKey(const std::string& token);
-bool mintKey(std::string& key, std::string& directory, std::string& error);
-bool keyDirectory(const std::string& key, std::string& directory, std::string& error);
+
+// Nothing in a tool call tells one agent from another, so each holds a key. Returns a new one, already added to keys.
+std::string mintKey(Keys& keys);
 
 // The record brought up to the file as it is now. Past the first line something else changed, at changedAt, no line counts as read,
-// because the numbers the key's holder knows may have moved. An empty directory, for a call without a key, gives a record with nothing read.
-Record loadRecord(const std::string& directory, const Document& document);
-bool saveRecord(const std::string& directory, const std::string& path, const std::vector<uint64_t>& lines);
+// because the numbers the key's holder knows may have moved. A null seen, for a call without a key, gives a record with nothing read.
+Record loadRecord(const Seen* seen, const Document& document);

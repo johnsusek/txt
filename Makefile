@@ -1,9 +1,14 @@
-sources := $(wildcard src/*.cpp src/*/*.cpp)
-headers := $(wildcard src/*/*.hpp)
+sources := $(wildcard src/*/*.cpp)
+objects := $(sources:src/%.cpp=build/%.o)
 
-build/txt: $(sources) $(headers)
-	mkdir -p build
-	clang++ -std=c++20 -O2 -Wall -Wextra -Isrc -o $@ $(sources)
+build/txt: $(objects)
+	clang++ -o $@ $(objects)
+
+build/%.o: src/%.cpp
+	mkdir -p $(dir $@)
+	clang++ -std=c++20 -O2 -Wall -Wextra -Isrc -isystem vendor -MMD -c -o $@ $<
+
+-include $(objects:.o=.d)
 
 test: build/txt
 	bash tests/run.sh
