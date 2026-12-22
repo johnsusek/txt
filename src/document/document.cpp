@@ -25,14 +25,17 @@ static bool contents(const std::string& path, std::string& text) {
 bool load(const std::string& name, Document& document) {
   std::error_code failure;
   std::filesystem::path resolved = std::filesystem::canonical(name, failure);
+  struct stat status;
   std::string text;
 
-  if (failure || !std::filesystem::is_regular_file(resolved, failure)) return false;
+  if (failure || stat(resolved.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) return false;
 
   if (!contents(resolved.string(), text)) return false;
 
   document.name = name;
   document.path = resolved.string();
+  document.device = static_cast<uint64_t>(status.st_dev);
+  document.inode = status.st_ino;
   document.original = text;
   document.finalNewline = text.empty() || text.back() == '\n';
   size_t position = 0;

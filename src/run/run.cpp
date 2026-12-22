@@ -6,8 +6,8 @@
 #include "spec/spec.hpp"
 
 #include <algorithm>
-#include <filesystem>
 #include <sstream>
+#include <unordered_map>
 
 static bool fail(const std::vector<std::string>& errors, std::ostream& output) {
   for (const std::string& message : errors) {
@@ -15,11 +15,6 @@ static bool fail(const std::vector<std::string>& errors, std::ostream& output) {
   }
 
   return false;
-}
-
-static bool sameFile(const Document& one, const Document& other) {
-  std::error_code failure;
-  return one.path == other.path || std::filesystem::equivalent(one.path, other.path, failure);
 }
 
 // A write replaces the whole text, so over an existing file it needs every line read under the key first, as an edit of all of them would.
@@ -96,6 +91,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   std::vector<std::string> reports(files.size());
   std::vector<std::string> errors;
   std::vector<std::string> paths;
+  std::unordered_map<std::string, std::string> names;
   FolderLocks locks;
 
   for (const FileEdits& file : files) {
@@ -114,11 +110,14 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
       continue;
     }
 
-    // Hard links give one file two paths, so an earlier file is matched by what it is on disk and not by its path.
-    auto twin = std::find_if(documents.begin(), documents.begin() + index, [&](const Document& other) { return !other.path.empty() && sameFile(other, document); });
+    if (document.path.empty()) continue;
 
-    if (twin != documents.begin() + index) {
-      errors.push_back(files[index].path + " names the same file as " + twin->name);
+    // Hard links give one file two paths, so a file is known by its device and inode, and one not made yet by its path.
+    std::string identity = document.created ? document.path : std::to_string(document.device) + ":" + std::to_string(document.inode);
+    auto [twin, first] = names.emplace(identity, files[index].path);
+
+    if (!first) {
+      errors.push_back(files[index].path + " names the same file as " + twin->second);
       continue;
     }
 

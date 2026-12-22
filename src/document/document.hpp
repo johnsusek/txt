@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -8,6 +9,8 @@ struct Document {
   std::string path;
   std::string original;
   std::vector<std::string> lines;
+  uint64_t device = 0;
+  uint64_t inode = 0;
   bool finalNewline = true;
   bool carriageReturns = false;
   bool created = false;
