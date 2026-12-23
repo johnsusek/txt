@@ -5,18 +5,21 @@
 #include <string>
 #include <vector>
 
-enum class Kind { replace, insert, swap, swapAll, swapFound };
+enum class Kind { replace, insert, swap, swapAll, swapFound, swapBlock };
 
+// A swapBlock holds the lines to find in body and the lines to put there in replacement. Once its place is found it becomes a replace.
 struct Edit {
   std::string label;
   Kind kind = Kind::replace;
   size_t start = 0;
   size_t end = 0;
   bool regex = false;
+  bool guarded = false;
   bool hasLastGuard = false;
   std::string firstGuard;
   std::string lastGuard;
   std::vector<std::string> body;
+  std::vector<std::string> replacement;
   std::regex pattern;
 };
 
@@ -44,6 +47,7 @@ struct Query {
   std::string text;
   bool regex = false;
   std::regex pattern;
+  size_t context = 0;
 };
 
 struct Spec {

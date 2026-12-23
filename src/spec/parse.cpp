@@ -6,23 +6,26 @@
 const char* usage = R"(Reads, searches and edits text files by line number. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes.
 
   @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end), then "COUNT lines" if the last line went unprinted
-  @@ find PLACE                print each line that holds the text on the next line, numbered, under "== PATH" for its file
-  @@ find/ PLACE               find with the text read as a regex
+  @@ find PLACE [+N]           print each line that holds the text on the next line, numbered, under "== PATH" for its file; +N adds the N lines before and after each
+  @@ find/ PLACE [+N]          find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
-  @@ PATH N-M FIRST ... LAST   replace lines N to M with the lines that follow
-  @@ PATH N FIRST              replace line N
-  @@ PATH N+ FIRST             insert the lines that follow after line N (0+ for the top)
+  @@ PATH N-M [FIRST ... LAST] replace lines N to M with the lines that follow
+  @@ PATH N [FIRST]            replace line N
+  @@ PATH N+ [FIRST]           insert the lines that follow after line N (0+ for the top)
+  @@ PATH swap                 find the lines that follow, which sit in the file as one block exactly once,
+  @@ with                      and put the lines under this header in their place; without it they are deleted
   @@ PATH N~                   on line N, swap the text on the next line for the text on the line after it
   @@ PATH *~                   the same swap wherever the text is in the file
   @@ % *~                      *~ in every file the find before it matched
   @@ % :~                      N~ on every line the find before it matched
-  @@ N-M FIRST ... LAST        the same file as the header before
+  @@ N-M                       the same file as the header before
   A / after ~ (N~/, *~/, :~/) reads the old text as a regex.
 
 A read or find without `key` prints "key KEY" first. Keep that key, pass it as `key` on every later call, and never hand it to another agent, which gets its own.
 N and N-M replace, and write replaces a file, only lines read, found or written under your key; for write, in an earlier call. If anything else changed the file since, the lines from that change down have to be read again.
-A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; a cut line does not count as read.
-FIRST and LAST are how line N and line M start, leading whitespace aside. Leave one out for a blank line.
+A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; every line it prints whole counts as read.
+FIRST and LAST are optional guards: how line N and line M start, leading whitespace aside, with " ... " between the two, and an edit whose guard does not match is refused. In FIRST ... LAST, leave one side out for a blank line. N+ without a guard needs line N read under your key.
+swap needs no line numbers and no read. Its lines have to match whole lines of the file, indentation included.
 N~ and :~ need their old text exactly once on the line, and *~ at least once in the file. Both cut it when no new text follows.
 A regex is ECMAScript and matches within one line; $1 in the new text is its first group and $$ a dollar sign.
 No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@.
@@ -83,6 +86,11 @@ static bool parseRange(std::string token, Edit& edit) {
     return true;
   }
 
+  if (token == "swap") {
+    edit.kind = Kind::swapBlock;
+    return true;
+  }
+
   size_t digits = token.find_first_not_of("0123456789");
 
   if (token.empty() || token.size() > 18 || digits == 0) return false;
@@ -121,7 +129,8 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
     size_t stop = space == std::string::npos ? header.size() : space;
     Edit parsed;
 
-    if (!parseRange(header.substr(position, stop - position), parsed)) {
+    // "swap" is the header's last word, so a file of that name can still be edited by line number.
+    if (!parseRange(header.substr(position, stop - position), parsed) || (parsed.kind == Kind::swapBlock && stop < header.size())) {
       position = stop + 1;
       continue;
     }
@@ -132,6 +141,7 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
 
     std::string padded = " " + header.substr(stop) + " ";
     size_t separator = padded.find(" ... ");
+    edit.guarded = !trimmed(padded).empty();
     edit.hasLastGuard = separator != std::string::npos;
     edit.firstGuard = trimmed(padded.substr(0, separator));
 
@@ -147,10 +157,10 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
       error = "% takes only *~ or :~";
     } else if (!found && edit.kind == Kind::swapFound) {
       error = ":~ takes % for its file";
-    } else if (swaps && (edit.hasLastGuard || !edit.firstGuard.empty())) {
+    } else if (swaps && edit.guarded) {
       error = edit.label + " takes no guard";
-    } else if (multiline && !edit.hasLastGuard) {
-      error = edit.label + " needs FIRST ... LAST";
+    } else if (multiline && edit.guarded && !edit.hasLastGuard) {
+      error = edit.label + " takes its guards as FIRST ... LAST, with the three dots between them, or takes none";
     } else if (!multiline && edit.hasLastGuard) {
       error = edit.label + " takes one guard";
     } else if (edit.kind == Kind::insert && edit.end == 0 && !edit.firstGuard.empty()) {
@@ -208,12 +218,30 @@ static bool checkFind(Query& query, std::vector<std::string>& body, std::string&
   return error.empty();
 }
 
+// A find header is "PLACE [+N]", where N is how many lines to print around each match.
+static bool parseFind(std::string rest, Query& query, std::string& error) {
+  size_t space = rest.rfind(' ');
+  std::string last = rest.substr(space == std::string::npos ? 0 : space + 1);
+
+  if (space != std::string::npos && last.size() > 1 && last.size() < 5 && last[0] == '+' && last.find_first_not_of("0123456789", 1) == std::string::npos) {
+    query.context = std::stoul(last.substr(1));
+    rest = trimmed(rest.substr(0, space));
+  }
+
+  query.place = rest;
+
+  if (rest.empty()) error = "find needs a place to look";
+
+  return error.empty();
+}
+
 bool readSpec(std::istream& input, Spec& spec, std::string& error) {
-  enum class Target { none, read, find, edit, write };
+  enum class Target { none, read, find, edit, write, with };
   std::string line;
   std::string path;
   std::vector<std::string> body;
   Target target = Target::none;
+  bool swapOpen = false;
   size_t headerLine = 0;
   size_t number = 0;
   size_t lastFind = 0;
@@ -227,6 +255,8 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
   // Hands the lines gathered since the last header to what that header made.
   auto finish = [&]() {
     if (target == Target::edit) spec.files[current].edits.back().body = body;
+
+    if (target == Target::with) spec.files[current].edits.back().replacement = body;
 
     if (target == Target::write) spec.files[current].body = body;
 
@@ -278,6 +308,15 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     std::string header = line.substr(3);
     std::string verb = header.substr(0, header.find(' '));
     std::string rest = verb.size() < header.size() ? trimmed(header.substr(verb.size())) : "";
+    bool afterSwap = swapOpen;
+    swapOpen = false;
+
+    if (verb == "with" && rest.empty()) {
+      if (!afterSwap) return fail("with follows a swap header and its lines");
+
+      target = Target::with;
+      continue;
+    }
 
     if (verb == "read") {
       target = Target::read;
@@ -293,12 +332,11 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
       Query query;
       query.find = true;
       query.regex = verb == "find/";
-      query.place = rest;
+
+      if (!parseFind(rest, query, error)) return fail(error);
+
       spec.queries.push_back(query);
       lastFind = spec.queries.size();
-
-      if (rest.empty()) return fail("find needs a place to look");
-
       continue;
     }
 
@@ -323,6 +361,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     if (path == "%" && lastFind == 0) return fail("% needs a find before it");
 
     entry(path).edits.push_back(edit);
+    swapOpen = edit.kind == Kind::swapBlock;
   }
 
   for (FileEdits& file : spec.files) {
@@ -332,6 +371,11 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     }
 
     for (Edit& edit : file.edits) {
+      if (edit.kind == Kind::swapBlock && edit.body.empty()) {
+        error = file.path + ": swap takes the lines to find under it, then @@ with and the lines to put in their place";
+        return false;
+      }
+
       if (edit.kind != Kind::swap && edit.kind != Kind::swapAll && edit.kind != Kind::swapFound) continue;
 
       if (!checkSwap(file.path, edit, error)) return false;

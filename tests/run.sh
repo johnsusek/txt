@@ -191,7 +191,7 @@ report=$(run <<'EOF'
 EOF
 )
 check "range without end guard: status" 1 $?
-check "range without end guard: message" "spec line 1: 4-5 needs FIRST ... LAST" "$report"
+check "range without end guard: message" "spec line 1: 4-5 takes its guards as FIRST ... LAST, with the three dots between them, or takes none" "$report"
 
 report=$(run <<'EOF'
 @@ sample.swift 40 x
@@ -835,6 +835,93 @@ check "JSON escapes in a spec reach the file as their characters" "$(printf '\xf
 
 send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"txt","arguments":{"spec":["@@ read seed.txt"]}}}'
 check "a spec that is no string" '["spec has to be a string, and so does key if there is one",true]' "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
+
+fixture sample.swift
+report=$(run <<'EOF'
+@@ sample.swift 4-5
+  var x = 1
+@@ 8+
+  let point = Point()
+EOF
+)
+check "edits without guards: report" "sample.swift: -1 from 6, 0 from 9" "$report"
+check "edits without guards: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 1' '}' '' 'func main() {' '  let point = Point()' '  print(Point())' '}')" "$(cat sample.swift)"
+
+printf '%s\n' 'a' 'b' 'c' 'd' > loose.txt
+report=$(run $'@@ loose.txt 2-3\nx')
+check "range without guards, unread: status" 1 $?
+check "range without guards, unread: message" "loose.txt:2 was not read" "$report"
+
+report=$(run $'@@ loose.txt 2+\nx')
+check "insertion without a guard, unread: message" "loose.txt:2 was not read" "$report"
+
+report=$(as "" $'@@ loose.txt 2+\nx')
+check "insertion without a guard or a key: message" "loose.txt: 2+ needs your key, which a read or find prints" "$report"
+
+run $'@@ loose.txt 2+ b\nx' > /dev/null
+check "insertion with a guard, unread" "$(printf '%s\n' 'a' 'b' 'x' 'c' 'd')" "$(cat loose.txt)"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' 'six' > around.txt
+report=$(run $'@@ find around.txt +1\nthree')
+check "find with lines around a match" "$(printf '%s\n' '== around.txt' '2	two' '3	three' '4	four')" "$report"
+
+report=$(run $'@@ around.txt 2-4\nmiddle')
+check "lines around a match count as read: report" "around.txt: -2 from 5" "$report"
+check "lines around a match count as read: file" "$(printf '%s\n' 'one' 'middle' 'five' 'six')" "$(cat around.txt)"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' 'six' > around.txt
+report=$(run $'@@ find around.txt +1\no')
+check "matches close together print each line once" "$(printf '%s\n' '== around.txt' '1	one' '2	two' '3	three' '4	four' '5	five')" "$report"
+
+fixture sample.swift
+report=$(run <<'EOF'
+@@ sample.swift swap
+  var x = 0
+  var y = 0
+@@ with
+  var x = 0.0
+  var y = 0.0
+  var z = 0.0
+EOF
+)
+check "swap of lines: report" "sample.swift: +1 from 6" "$report"
+check "swap of lines: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0.0' '  var y = 0.0' '  var z = 0.0' '}' '' 'func main() {' '  print(Point())' '}')" "$(cat sample.swift)"
+
+fixture sample.swift
+run $'@@ sample.swift swap\n  var y = 0' > /dev/null
+check "swap of lines with nothing to put in: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0' '}' '' 'func main() {' '  print(Point())' '}')" "$(cat sample.swift)"
+
+printf '%s\n' 'a' 'b' 'c' > never.txt
+report=$(run $'@@ never.txt swap\nb\n@@ with\nB')
+check "swap of lines in a file never read: report" "ok" "$report"
+check "swap of lines in a file never read: file" "$(printf '%s\n' 'a' 'B' 'c')" "$(cat never.txt)"
+
+fixture sample.swift
+report=$(run $'@@ sample.swift swap\n  var x = 0\n  var q = 0\n@@ with\nnone')
+check "swap of lines that part ways: status" 1 $?
+check "swap of lines that part ways: message" 'sample.swift: swap matches 1 of its 2 lines from line 4, then line 5 is "var y = 0" where it has "var q = 0"' "$report"
+
+report=$(run $'@@ sample.swift swap\nvar x = 0\n@@ with\nnone')
+check "swap of lines with other indentation: message" 'sample.swift: no line is "var x = 0", the first of swap'"'"'s 1; line 4 holds it with other indentation' "$report"
+
+printf '%s\n' 'a' 'b' 'a' 'b' > twice.txt
+report=$(run $'@@ twice.txt swap\na\nb\n@@ with\nc')
+check "swap of lines there twice: message" "twice.txt: swap's lines are there 2 times, first at lines 1 and 3; give more lines so that only one place has them" "$report"
+check "swap of lines there twice left the file alone" "$(printf '%s\n' 'a' 'b' 'a' 'b')" "$(cat twice.txt)"
+
+report=$(run $'@@ with\nx')
+check "with and no swap: message" "spec line 1: with follows a swap header and its lines" "$report"
+
+report=$(run '@@ sample.swift swap')
+check "swap with no lines: message" "sample.swift: swap takes the lines to find under it, then @@ with and the lines to put in their place" "$report"
+
+report=$(run $'@@ sample.swift swap\n  var x = 0\n  var y = 0\n@@ with\n  var x = 1\n@@ 4 var x\n  var x = 2')
+check "swap of lines over a numbered edit: message" "sample.swift: swap overlaps 4" "$report"
+
+printf '%s\n' 'a' 'b' > swap
+run '@@ read swap' > /dev/null
+run $'@@ swap 1 a\nA' > /dev/null
+check "a file named swap, edited by number" "$(printf '%s\n' 'A' 'b')" "$(cat swap)"
 
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 

@@ -77,8 +77,8 @@ static void checkSwap(const std::string& path, const Document& document, const E
 
 // A replaced line has to be one a read or find printed, or an edit wrote, under this key, in a part of the file nothing else has changed since.
 // That covers the lines the guards do not, and line numbers that moved.
-static void checkSeen(const std::string& path, const Record& record, const Edit& edit, std::vector<std::string>& errors) {
-  for (size_t number = edit.start; number <= edit.end; number++) {
+static void checkSeen(const std::string& path, const Record& record, size_t first, size_t last, std::vector<std::string>& errors) {
+  for (size_t number = first; number <= last; number++) {
     if (record.lines[number - 1] & seenBit) continue;
 
     std::string message = path + ":" + std::to_string(number);
@@ -96,19 +96,80 @@ static void checkSeen(const std::string& path, const Record& record, const Edit&
   }
 }
 
+// Turns a swap of whole lines into a replace of the one place in the file that holds them. Its lines are its guard, so it needs no read.
+static void placeBlock(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors) {
+  const std::vector<std::string>& lines = document.lines;
+  std::vector<size_t> places;
+  size_t closest = 0;
+  size_t matched = 0;
+
+  for (size_t index = 0; index < lines.size(); index++) {
+    size_t length = 0;
+
+    while (length < edit.body.size() && index + length < lines.size() && lines[index + length] == edit.body[length]) {
+      length++;
+    }
+
+    if (length == edit.body.size()) places.push_back(index + 1);
+
+    if (length > matched) {
+      matched = length;
+      closest = index + 1;
+    }
+  }
+
+  if (places.size() == 1) {
+    edit.kind = Kind::replace;
+    edit.start = places[0];
+    edit.end = places[0] + edit.body.size() - 1;
+    edit.body = edit.replacement;
+    return;
+  }
+
+  std::string total = std::to_string(edit.body.size());
+
+  if (places.size() > 1) {
+    errors.push_back(path + ": swap's lines are there " + std::to_string(places.size()) + " times, first at lines " + std::to_string(places[0]) + " and " + std::to_string(places[1]) + "; give more lines so that only one place has them");
+    return;
+  }
+
+  if (matched > 0) {
+    size_t number = closest + matched;
+    std::string held = number <= lines.size() ? "\"" + trimmed(lines[number - 1]).substr(0, 60) + "\"" : "the end of the file";
+    errors.push_back(path + ": swap matches " + std::to_string(matched) + " of its " + total + " lines from line " + std::to_string(closest) + ", then line " + std::to_string(number) + " is " + held + " where it has \"" + trimmed(edit.body[matched]).substr(0, 60) + "\"");
+    return;
+  }
+
+  std::string wanted = trimmed(edit.body[0]);
+  std::string message = path + ": no line is \"" + wanted.substr(0, 60) + "\", the first of swap's " + total;
+  auto indented = std::find_if(lines.begin(), lines.end(), [&](const std::string& line) { return !wanted.empty() && trimmed(line) == wanted; });
+
+  if (indented != lines.end()) message += "; line " + std::to_string(indented - lines.begin() + 1) + " holds it with other indentation";
+
+  errors.push_back(message);
+}
+
 void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors) {
   size_t count = document.lines.size();
 
-  for (const Edit& edit : file.edits) {
+  for (Edit& edit : file.edits) {
     if (edit.kind == Kind::swapAll) continue;
+
+    if (edit.kind == Kind::swapBlock) {
+      placeBlock(file.path, document, edit, errors);
+      continue;
+    }
 
     if (edit.end > count) {
       errors.push_back(file.path + ": " + edit.label + " is past the last line, " + std::to_string(count));
       continue;
     }
 
+    // An insertion with no guard leans on the record, as a replace does: the line it goes after has to be one this key read.
     if (edit.kind == Kind::insert) {
-      if (edit.end > 0) checkGuard(file.path, document, edit.end, edit.firstGuard, errors);
+      if (edit.end > 0 && edit.guarded) checkGuard(file.path, document, edit.end, edit.firstGuard, errors);
+
+      if (edit.end > 0 && !edit.guarded) checkSeen(file.path, record, edit.end, edit.end, errors);
 
       continue;
     }
@@ -124,11 +185,12 @@ void validate(FileEdits& file, const Document& document, const Record& record, s
     }
 
     size_t before = errors.size();
-    checkGuard(file.path, document, edit.start, edit.firstGuard, errors);
 
-    if (edit.end > edit.start) checkGuard(file.path, document, edit.end, edit.lastGuard, errors);
+    if (edit.guarded) checkGuard(file.path, document, edit.start, edit.firstGuard, errors);
 
-    if (errors.size() == before) checkSeen(file.path, record, edit, errors);
+    if (edit.guarded && edit.end > edit.start) checkGuard(file.path, document, edit.end, edit.lastGuard, errors);
+
+    if (errors.size() == before) checkSeen(file.path, record, edit.start, edit.end, errors);
   }
 
   // *~ has no lines of its own and sorts first, in the order given. An insertion sorts ahead of a replacement that starts on the line after it.
@@ -137,7 +199,10 @@ void validate(FileEdits& file, const Document& document, const Record& record, s
   });
 
   for (size_t index = 1; index < file.edits.size(); index++) {
-    if (file.edits[index].kind == Kind::swapAll || file.edits[index].start > file.edits[index - 1].end) continue;
+    // A swap that found no place has no lines to overlap with, and has said so already.
+    if (file.edits[index].kind == Kind::swapAll || file.edits[index].kind == Kind::swapBlock || file.edits[index - 1].kind == Kind::swapBlock) continue;
+
+    if (file.edits[index].start > file.edits[index - 1].end) continue;
 
     errors.push_back(file.path + ": " + file.edits[index].label + " overlaps " + file.edits[index - 1].label);
   }

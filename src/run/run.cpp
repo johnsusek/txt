@@ -63,7 +63,9 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   for (const FileEdits& file : spec.files) {
     for (const Edit& edit : file.edits) {
-      if (seen || !spec.queries.empty() || edit.kind != Kind::replace) continue;
+      bool leansOnRecord = edit.kind == Kind::replace || (edit.kind == Kind::insert && !edit.guarded && edit.end > 0);
+
+      if (seen || !spec.queries.empty() || !leansOnRecord) continue;
 
       return fail({file.path + ": " + edit.label + " needs your key, which a read or find prints"}, output);
     }

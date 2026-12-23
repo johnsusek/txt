@@ -170,13 +170,9 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
     Record record = loadRecord(&seen, document);
     size_t shown = 0;
+    size_t last = 0;
 
-    for (size_t number : hits.lines) {
-      if (printed == printLimit) {
-        unprinted++;
-        continue;
-      }
-
+    auto print = [&](size_t number) {
       const std::string& line = document.lines[number - 1];
       size_t width = line.size();
 
@@ -189,19 +185,35 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
         }
       }
 
-      if (shown == 0) output << "== " << file << "\n";
+      if (last == 0) output << "== " << file << "\n";
 
       output << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
 
       if (width == line.size()) record.lines[number - 1] |= seenBit;
 
       printed++;
-      shown++;
+      last = number;
+    };
+
+    // Each match prints with its context, from where the match before it left off, so no line prints twice.
+    for (size_t number : hits.lines) {
+      size_t first = std::max(last + 1, number > query.context ? number - query.context : 1);
+      size_t end = std::min(document.lines.size(), number + query.context);
+
+      for (size_t line = first; line <= end && printed < printLimit; line++) {
+        print(line);
+      }
+
+      if (last >= number) {
+        shown++;
+      } else {
+        unprinted++;
+      }
     }
 
     if (shown < hits.lines.size()) unprintedFiles++;
 
-    if (shown > 0) seen[document.path] = record.lines;
+    if (last > 0) seen[document.path] = record.lines;
 
     found.push_back(hits);
   }
