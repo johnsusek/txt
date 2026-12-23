@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 168" role="img" aria-label="Cycle time and output tokens per edit for 50 replayed single edits: txt 2.29 s and 275; sed through Bash 2.58 s and 260; Edit tool 2.85 s and 461; Python heredoc through Bash 3.01 s and 389; mcp-text-editor 5.68 s and 528, at 2.02 calls per edit where the others take 1.">
+<style>
+text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #1f2328 }
+.head { font-weight: 600 }
+.delta { fill: #cf222e; font-size: 11px }
+.better { fill: #1a7f37; font-size: 11px }
+.txt { fill: #2a78d6 }
+.other { fill: #8c959f }
+.axis { stroke: #d1d9e0 }
+</style>
+<text class="head" x="0" y="42" dy="0.35em">txt</text>
+<text x="0" y="70" dy="0.35em">sed through Bash</text>
+<text x="0" y="98" dy="0.35em">Edit tool</text>
+<text x="0" y="126" dy="0.35em">Python heredoc through Bash</text>
+<text x="0" y="154" dy="0.35em">mcp-text-editor</text>
+<text class="head" x="196" y="13">Cycle time per edit</text>
+<line class="axis" x1="196" y1="31" x2="196" y2="165"/>
+<path class="txt" d="M196 35h52.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-52.4z"/>
+<text x="260.4" y="42" dy="0.35em">2.29 s</text>
+<path class="other" d="M196 63h59.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-59.6z"/>
+<text x="267.6" y="70" dy="0.35em">2.58 s<tspan class="delta" dx="6">+13%</tspan></text>
+<path class="other" d="M196 91h66.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-66.2z"/>
+<text x="274.2" y="98" dy="0.35em">2.85 s<tspan class="delta" dx="6">+24%</tspan></text>
+<path class="other" d="M196 119h70.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-70.2z"/>
+<text x="278.2" y="126" dy="0.35em">3.01 s<tspan class="delta" dx="6">+31%</tspan></text>
+<path class="other" d="M196 147h136a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-136z"/>
+<text x="344" y="154" dy="0.35em">5.68 s<tspan class="delta" dx="6">+148%</tspan></text>
+<text class="head" x="456" y="13">Output tokens per edit</text>
+<line class="axis" x1="456" y1="31" x2="456" y2="165"/>
+<path class="txt" d="M456 35h68.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-68.2z"/>
+<text x="536.2" y="42" dy="0.35em">275</text>
+<path class="other" d="M456 63h64.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-64.5z"/>
+<text x="532.5" y="70" dy="0.35em">260<tspan class="better" dx="6">-5%</tspan></text>
+<path class="other" d="M456 91h114.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-114.4z"/>
+<text x="582.4" y="98" dy="0.35em">461<tspan class="delta" dx="6">+67%</tspan></text>
+<path class="other" d="M456 119h96.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-96.5z"/>
+<text x="564.5" y="126" dy="0.35em">389<tspan class="delta" dx="6">+41%</tspan></text>
+<path class="other" d="M456 147h131a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131z"/>
+<text x="599" y="154" dy="0.35em">528<tspan class="delta" dx="6">+92%</tspan></text>
+<text class="head" x="726" y="13">Calls per edit</text>
+<line class="axis" x1="726" y1="31" x2="726" y2="165"/>
+<path class="txt" d="M726 35h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
+<text x="758.8" y="42" dy="0.35em">1</text>
+<path class="other" d="M726 63h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
+<text x="758.8" y="70" dy="0.35em">1</text>
+<path class="other" d="M726 91h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
+<text x="758.8" y="98" dy="0.35em">1</text>
+<path class="other" d="M726 119h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
+<text x="758.8" y="126" dy="0.35em">1</text>
+<path class="other" d="M726 147h46a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-46z"/>
+<text x="784" y="154" dy="0.35em">2.02</text>
+</svg>

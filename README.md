@@ -20,24 +20,15 @@ Spend less time and less tokens on the most common tasks your agents perform.
 ## Benchmarks
 
 
-| | `txt` | Bash | vs `txt` |
-|---|---|---|---|
-| Median time | 10.2 s | 13.9 s | **36% slower** |
-| Mean calls | 1.0 | 1.9 | **90% more** |
-| Mean output tokens | 735 | 1158 | **58% more** |
-| Mean input tokens | 28.9k | 41.2k | **43% more** |
-##### Two runs of 12 multi-line edits coming from real sessions where an agent wrote a Python script to replace text. (Opus 5.5, medium effort)
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-multi-line-dark.svg"><img src="assets/bench-multi-line-light.svg" width="840" alt="txt against Bash on 12 tasks holding 39 replacements: median time 10.2 s against 13.9 s, mean calls 1.0 against 1.9, mean output tokens 735 against 1,158, mean input tokens 28.9k against 41.2k."></picture>
+
+##### A fresh Claude Code agent with `txt` or Bash as its only tool ran 12 tasks twice. The tasks hold 39 replacements and come from real sessions where an agent wrote a Python script to replace text. (Opus 5.5, medium effort)
 
 
 
-| Tool | Calls per edit | Cycle time | vs `txt` | Output tokens | vs `txt` |
-|---|---|---|---|---|---|
-| `txt` | 1 | 2.29 s | | 11,650 | |
-| `sed` through Bash | 1 | 2.58 s | **13% slower** | 13,002 | **12% more** |
-| Edit tool | 1 | 2.85 s | **24% slower** | 18,124 | **56% more** |
-| Python heredoc through Bash | 1 | 3.01 s | **31% slower** | 19,450 | **67% more** |
-| [mcp-text-editor](https://github.com/tumf/mcp-text-editor) | 2.02 | 5.68 s | **148% slower** | 26,402 | **127% more** |
-##### To time one edit at a time, 50 Edit calls picked at random from real sessions were replayed through each tool. (Fable 5.2, low effort)
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Cycle time and output tokens per edit for 50 replayed single edits: txt 2.29 s and 275; sed through Bash 2.58 s and 260; Edit tool 2.85 s and 461; Python heredoc through Bash 3.01 s and 389; mcp-text-editor 5.68 s and 528, at 2.02 calls per edit where the others take 1."></picture>
+
+##### To time one edit at a time, 50 Edit calls picked at random from real sessions were replayed through each tool. Cycle time is the median time from the previous result to the edit's result, so it includes the model writing the call. Output tokens are the mean per edit and count the reads a tool needs first: one for `txt`, 50 for the Edit tool and one per edit for [mcp-text-editor](https://github.com/tumf/mcp-text-editor). Cycle time leaves out the reads `txt` and the Edit tool made before the first edit. (Fable 5.2, low effort)
 
 ## Requirements
 

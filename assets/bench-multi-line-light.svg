@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 84" role="img" aria-label="txt against Bash on 12 tasks holding 39 replacements: median time 10.2 s against 13.9 s, mean calls 1.0 against 1.9, mean output tokens 735 against 1,158, mean input tokens 28.9k against 41.2k.">
+<style>
+text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #1f2328 }
+.head { font-weight: 600 }
+.delta { fill: #cf222e; font-size: 11px }
+.txt { fill: #2a78d6 }
+.other { fill: #8c959f }
+.axis { stroke: #d1d9e0 }
+</style>
+<text class="head" x="0" y="42" dy="0.35em">txt</text>
+<text x="0" y="70" dy="0.35em">Bash</text>
+<text class="head" x="48" y="13">Median time</text>
+<line class="axis" x1="48" y1="31" x2="48" y2="81"/>
+<path class="txt" d="M48 35h57.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-57.6z"/>
+<text x="117.6" y="42" dy="0.35em">10.2 s</text>
+<path class="other" d="M48 63h80a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-80z"/>
+<text x="140" y="70" dy="0.35em">13.9 s<tspan class="delta" dx="6">+37%</tspan></text>
+<text class="head" x="251" y="13">Mean calls</text>
+<line class="axis" x1="251" y1="31" x2="251" y2="81"/>
+<path class="txt" d="M251 35h40.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-40.2z"/>
+<text x="303.2" y="42" dy="0.35em">1.0</text>
+<path class="other" d="M251 63h80a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-80z"/>
+<text x="343" y="70" dy="0.35em">1.9<tspan class="delta" dx="6">+88%</tspan></text>
+<text class="head" x="454" y="13">Mean output tokens</text>
+<line class="axis" x1="454" y1="31" x2="454" y2="81"/>
+<path class="txt" d="M454 35h49.3a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-49.3z"/>
+<text x="515.3" y="42" dy="0.35em">735</text>
+<path class="other" d="M454 63h80a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-80z"/>
+<text x="546" y="70" dy="0.35em">1,158<tspan class="delta" dx="6">+57%</tspan></text>
+<text class="head" x="657" y="13">Mean input tokens</text>
+<line class="axis" x1="657" y1="31" x2="657" y2="81"/>
+<path class="txt" d="M657 35h54.9a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-54.9z"/>
+<text x="723.9" y="42" dy="0.35em">28.9k</text>
+<path class="other" d="M657 63h80a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-80z"/>
+<text x="749" y="70" dy="0.35em">41.2k<tspan class="delta" dx="6">+43%</tspan></text>
+</svg>
