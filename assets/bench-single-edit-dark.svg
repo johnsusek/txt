@@ -16,26 +16,26 @@ text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #f0f6fc 
 <text x="0" y="154" dy="0.35em">mcp-text-editor</text>
 <text class="head" x="196" y="13">Time per edit<tspan class="note"> (median)</tspan></text>
 <line class="axis" x1="196" y1="31" x2="196" y2="165"/>
-<path class="txt" d="M196 35h59.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-59.4z"/>
-<text x="267.4" y="42" dy="0.35em">2.46 s</text>
-<path class="other" d="M196 63h58.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-58.6z"/>
-<text x="266.6" y="70" dy="0.35em">2.43 s<tspan class="better" dx="6">-1%</tspan></text>
-<path class="other" d="M196 91h73.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-73.6z"/>
-<text x="281.6" y="98" dy="0.35em">3.01 s<tspan class="delta" dx="6">+22%</tspan></text>
-<path class="other" d="M196 119h112a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-112z"/>
-<text x="320" y="126" dy="0.35em">4.50 s<tspan class="delta" dx="6">+83%</tspan></text>
-<path class="other" d="M196 147h136a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-136z"/>
-<text x="344" y="154" dy="0.35em">5.43 s<tspan class="delta" dx="6">+121%</tspan></text>
-<text class="head" x="456" y="13">Output tokens per edit<tspan class="note"> (mean)</tspan></text>
-<line class="axis" x1="456" y1="31" x2="456" y2="165"/>
-<path class="txt" d="M456 35h72.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-72.4z"/>
-<text x="540.4" y="42" dy="0.35em">300</text>
-<path class="other" d="M456 63h62.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-62.5z"/>
-<text x="530.5" y="70" dy="0.35em">261<tspan class="better" dx="6">-13%</tspan></text>
-<path class="other" d="M456 91h95.1a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-95.1z"/>
-<text x="563.1" y="98" dy="0.35em">389<tspan class="delta" dx="6">+30%</tspan></text>
-<path class="other" d="M456 119h113.9a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-113.9z"/>
-<text x="581.9" y="126" dy="0.35em">463<tspan class="delta" dx="6">+54%</tspan></text>
-<path class="other" d="M456 147h131a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131z"/>
-<text x="599" y="154" dy="0.35em">530<tspan class="delta" dx="6">+76%</tspan></text>
+<path class="txt" d="M196 35h90.7a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-90.7z"/>
+<text x="298.7" y="42" dy="0.35em">2.46 s</text>
+<path class="other" d="M196 63h89.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-89.6z"/>
+<text x="297.6" y="70" dy="0.35em">2.43 s<tspan class="better" dx="6">-1%</tspan></text>
+<path class="other" d="M196 91h110.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-110.8z"/>
+<text x="318.8" y="98" dy="0.35em">3.01 s<tspan class="delta" dx="6">+22%</tspan></text>
+<path class="other" d="M196 119h165.9a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-165.9z"/>
+<text x="373.9" y="126" dy="0.35em">4.50 s<tspan class="delta" dx="6">+83%</tspan></text>
+<path class="other" d="M196 147h200a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-200z"/>
+<text x="408" y="154" dy="0.35em">5.43 s<tspan class="delta" dx="6">+121%</tspan></text>
+<text class="head" x="530" y="13">Output tokens per edit<tspan class="note"> (mean)</tspan></text>
+<line class="axis" x1="530" y1="31" x2="530" y2="165"/>
+<path class="txt" d="M530 35h113.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-113.4z"/>
+<text x="655.4" y="42" dy="0.35em">300</text>
+<path class="other" d="M530 63h98.3a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-98.3z"/>
+<text x="640.3" y="70" dy="0.35em">261<tspan class="better" dx="6">-13%</tspan></text>
+<path class="other" d="M530 91h146.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-146.8z"/>
+<text x="688.8" y="98" dy="0.35em">389<tspan class="delta" dx="6">+30%</tspan></text>
+<path class="other" d="M530 119h175a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-175z"/>
+<text x="717" y="126" dy="0.35em">463<tspan class="delta" dx="6">+54%</tspan></text>
+<path class="other" d="M530 147h200a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-200z"/>
+<text x="742" y="154" dy="0.35em">530<tspan class="delta" dx="6">+76%</tspan></text>
 </svg>
