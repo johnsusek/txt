@@ -1347,6 +1347,27 @@ check "a header with no path after a find" "spec line 7: no file named yet" "$re
 report=$(run $'@@ write third.txt\nbody\n@@ $+\nmore')
 check "a header with no path after a write" "third.txt is both written and edited" "$report"
 
+# One link that leads nowhere among 40 files: the walk has to pass it and still give every file.
+mkdir -p linked
+
+for number in $(seq 1 40); do
+  printf 'x\n' > "linked/$number.txt"
+done
+
+ln -s nowhere linked/broken
+ln -s nowhere linked/0
+report=$(run '@@ find linked')
+check "a find walks past a link that leads nowhere" 40 "$(grep -c '^== ' <<< "$report")"
+
+# A folder nested past the longest path the system takes cannot be opened by its path, which is no reason a caller can do nothing about.
+mkdir -p deep
+long=$(printf 'd%.0s' $(seq 1 200))
+(cd deep && for depth in $(seq 1 25); do mkdir "$long" && cd "$long" || exit; done)
+printf 'x\n' > deep/top.txt
+report=$(run '@@ find deep')
+check "a find over a folder it cannot list: status" 1 $?
+check "a find over a folder it cannot list: message" 1 "$(grep -c 'cannot list' <<< "$report")"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
