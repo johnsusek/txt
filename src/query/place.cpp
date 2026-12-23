@@ -38,6 +38,11 @@ static std::string globRegex(const std::string& glob) {
 
       if (set[0] == '!') set[0] = '^';
 
+      // Older libc++ takes a backwards range like z-a as a set that matches nothing, so it is refused here on every version.
+      for (size_t position = 1; position + 1 < set.size(); position++) {
+        if (set[position] == '-' && set[position - 1] > set[position + 1]) throw std::regex_error(std::regex_constants::error_range);
+      }
+
       result += "[" + set + "]";
       index = close;
     } else if (character == '{' && !braced) {
