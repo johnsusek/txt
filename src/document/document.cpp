@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <filesystem>
+#include <fcntl.h>
 #include <fstream>
 #include <sstream>
 #include <sys/stat.h>
@@ -112,6 +113,27 @@ static bool writeBeside(const std::string& path, const std::string& text, const 
   return chmod(temporary.c_str(), status.st_mode & 07777) == 0;
 }
 
+// Moves the new text to its path. A file made by this call must still be missing, and an exclusive rename checks that in the same step.
+// A volume with no such rename, as SMB, exFAT and NFS are, gets an empty file made exclusively at the path, which the new text then replaces.
+static bool replace(const std::string& temporary, const Document& document) {
+  if (!document.created) return rename(temporary.c_str(), document.path.c_str()) == 0;
+
+  if (renameExclusive(temporary, document.path)) return true;
+
+  if (errno != ENOTSUP) return false;
+
+  int handle = open(document.path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+
+  if (handle < 0) return false;
+
+  close(handle);
+
+  if (rename(temporary.c_str(), document.path.c_str()) == 0) return true;
+
+  unlink(document.path.c_str());
+  return false;
+}
+
 std::string commit(const std::vector<Document>& documents) {
   std::string suffix = ".txt-" + std::to_string(getpid());
   std::string error;
@@ -145,15 +167,13 @@ std::string commit(const std::vector<Document>& documents) {
     error = document.name + ": changed during the call, so nothing was written; read it again";
   }
 
-  // A file made by this call must still be missing, and an exclusive rename checks that in the same step.
   if (error.empty()) {
     for (; replaced < documents.size(); replaced++) {
       const Document& document = documents[replaced];
-      std::string temporary = document.path + suffix;
 
       if (linked[replaced] && writeText(document.path, rendered(document))) continue;
 
-      if (!linked[replaced] && renameOver(temporary, document.path, document.created)) continue;
+      if (!linked[replaced] && replace(document.path + suffix, document)) continue;
 
       error = document.name + (document.created && errno == EEXIST ? ": made by something else during the call" : ": cannot replace");
 

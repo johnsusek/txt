@@ -2,11 +2,11 @@
 
 #include <string>
 
-// Gives the copy the original's extended attributes and ACL.
+// Gives the copy the original's extended attributes and ACL. A volume that keeps no attributes has none to give, which is no failure.
 bool copyMetadata(const std::string& original, const std::string& copy);
 
-// Renames over the destination, or with exclusive only while nothing is there, failing with EEXIST otherwise.
-bool renameOver(const std::string& from, const std::string& to, bool exclusive);
+// Renames to a path only while nothing is there, failing with EEXIST otherwise, and with ENOTSUP on a volume that has no such rename.
+bool renameExclusive(const std::string& from, const std::string& to);
 
 // Deletes a temporary file, even one whose copied ACL forbids that.
 void removeTemporary(const std::string& path);
