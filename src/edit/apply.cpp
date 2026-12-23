@@ -92,9 +92,10 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
   }
 
   // A kept line stays read or unread as it was, under the hash of what it now holds, so a line a swap changed counts as read only if it was read before.
+  // It stays placed only while the edits above it have left the count of lines as it was.
   auto keep = [&](size_t number) {
     result.push_back(lines[number - 1]);
-    entries.push_back(lineHash(lines[number - 1]) | (record.lines[number - 1] & seenBit));
+    entries.push_back(lineHash(lines[number - 1]) | (record.lines[number - 1] & (shift == 0 ? markBits : seenBit)));
   };
 
   for (const Edit& edit : file.edits) {
@@ -113,6 +114,9 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     }
 
     long change = static_cast<long>(edit.body.size()) - static_cast<long>(edit.end + 1 - edit.start);
+
+    // The caller knows the numbers of the lines an edit writes only when it named them and nothing above had moved.
+    uint64_t written = shift == 0 && !edit.byText ? markBits : seenBit;
     shift += change;
 
     // Two edits can end at one line, an insertion after a replaced range or a second insertion. Only the last of them says how far the next line moved.
@@ -122,9 +126,16 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
       moves.push_back({edit.end + 1, shift});
     }
 
-    for (const std::string& line : edit.body) {
-      result.push_back(line);
-      entries.push_back(lineHash(line) | seenBit);
+    // A line a swap kept part of counts as read only if the file line it came from was.
+    for (size_t index = 0; index < edit.body.size(); index++) {
+      uint64_t marks = written;
+
+      if (index == 0 && edit.keepsBefore) marks &= record.lines[edit.start - 1];
+
+      if (index + 1 == edit.body.size() && edit.keepsAfter) marks &= record.lines[edit.end - 1];
+
+      result.push_back(edit.body[index]);
+      entries.push_back(lineHash(edit.body[index]) | marks);
     }
   }
 

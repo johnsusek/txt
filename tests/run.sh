@@ -681,7 +681,7 @@ a
 b
 EOF
 )
-check "% without a find: message" "spec line 1: % needs a find before it" "$report"
+check "% after an empty find in an earlier call: message" "$(printf '%s\n' '% is find "absent" in tree/src: 0 lines in 0 files' '%: the find before it matched nothing')" "$report"
 
 printf '%s\n' 'alpha' 'beta' 'gamma' > found.txt
 run $'@@ find found.txt\nbeta' > /dev/null
@@ -901,8 +901,14 @@ report=$(run $'@@ sample.swift swap\n  var x = 0\n  var q = 0\n@@ with\nnone')
 check "swap of lines that part ways: status" 1 $?
 check "swap of lines that part ways: message" 'sample.swift: swap matches 1 of its 2 lines from line 4, then line 5 is "var y = 0" where it has "var q = 0"' "$report"
 
-report=$(run $'@@ sample.swift swap\nvar x = 0\n@@ with\nnone')
-check "swap of lines with other indentation: message" 'sample.swift: no line is "var x = 0", the first of swap'"'"'s 1; line 4 holds it with other indentation' "$report"
+report=$(run $'@@ sample.swift swap\n    var x = 0\n@@ with\nnone')
+check "swap of lines with other indentation: message" 'sample.swift: no line holds "var x = 0", swap'"'"'s one line; line 4 holds it with other indentation' "$report"
+
+report=$(run $'@@ sample.swift swap\n    var x = 0\n  var y = 0\n@@ with\nnone')
+check "swap whose first line has other indentation: message" 'sample.swift: no line ends with "var x = 0", the first of swap'"'"'s 2; line 4 holds it with other indentation' "$report"
+
+report=$(run $'@@ sample.swift swap\n  var x = 0\n    var y = 0\n@@ with\nnone')
+check "swap whose second line has other indentation: message" "sample.swift: swap matches 1 of its 2 lines from line 4, then line 5 has other indentation" "$report"
 
 printf '%s\n' 'a' 'b' 'a' 'b' > twice.txt
 report=$(run $'@@ twice.txt swap\na\nb\n@@ with\nc')
@@ -922,6 +928,188 @@ printf '%s\n' 'a' 'b' > swap
 run '@@ read swap' > /dev/null
 run $'@@ swap 1 a\nA' > /dev/null
 check "a file named swap, edited by number" "$(printf '%s\n' 'A' 'b')" "$(cat swap)"
+
+# $(cat) drops a file's trailing line breaks, so these checks end the file with a | to see its blank last lines.
+printf '%s\n' 'a' 'b' > tail.txt
+run '@@ read tail.txt' > /dev/null
+run $'@@ tail.txt 2+\nc\n' > /dev/null
+check "a spec that ends in a line break inserts a blank last line" "$(printf '%s\n' 'a' 'b' 'c' '' '|')" "$(cat tail.txt; echo '|')"
+
+printf '%s\n' 'a' 'b' > tail.txt
+run '@@ read tail.txt' > /dev/null
+run $'@@ tail.txt 2+\nc\n\n' > /dev/null
+check "two line breaks at the end insert two blank lines" "$(printf '%s\n' 'a' 'b' 'c' '' '' '|')" "$(cat tail.txt; echo '|')"
+
+printf '%s\n' 'a' 'b' 'c' > tail.txt
+run $'@@ tail.txt swap\nb\n@@ with\n' > /dev/null
+check "with and one line break leave a blank line" "$(printf '%s\n' 'a' '' 'c' '|')" "$(cat tail.txt; echo '|')"
+
+run $'@@ tail.txt 1~\na\nA\n' > /dev/null
+check "a one-line swap ignores the line break at the end" "$(printf '%s\n' 'A' '' 'c' '|')" "$(cat tail.txt; echo '|')"
+
+report=$(run $'@@ find tail.txt\nA\n')
+check "a find ignores the line break at the end" "$(printf '%s\n' '== tail.txt' '1	A')" "$report"
+
+run $'@@ write written.txt\nx\n' > /dev/null
+check "a write ignores the line break at the end" "$(printf '%s\n' 'x' '|')" "$(cat written.txt; echo '|')"
+
+fixture sample.swift
+report=$(run $'@@ sample.swift swap\nvar x = 0\n  var y = 0\n@@ with\nvar x = 1\n  var y = 1')
+check "swap from inside a line: report" "ok" "$report"
+check "swap from inside a line keeps the indentation" "$(printf '%s\n' '  var x = 1' '  var y = 1')" "$(sed -n 4,5p sample.swift)"
+
+report=$(run $'@@ sample.swift swap\nfunc main() {\n  print(\n@@ with\nfunc main() {\n  debugPrint(')
+check "swap that stops inside a line: report" 'sample.swift:9 keeps "Point())" after the swap' "$report"
+check "swap that stops inside a line: file" "  debugPrint(Point())" "$(sed -n 9p sample.swift)"
+
+fixture sample.swift
+report=$(run $'@@ sample.swift swap\nPoint()\n@@ with\nPoint(x: 1)')
+check "swap of one line inside a line: report" "$(printf '%s\n' 'sample.swift:9 keeps "print(" before the swap' 'sample.swift:9 keeps ")" after the swap')" "$report"
+check "swap of one line inside a line: file" "  print(Point(x: 1))" "$(sed -n 9p sample.swift)"
+
+run $'@@ sample.swift swap\n Foundation' > /dev/null
+check "swap with nothing to put in, inside a line" "$(printf '%s\n' 'import' '')" "$(sed -n 1,2p sample.swift)"
+
+report=$(run $'@@ sample.swift swap\nstruct Point {\n')
+check "swap that ends in a blank line: status" 1 $?
+check "swap that ends in a blank line: message" 'sample.swift: swap matches 1 of its 2 lines from line 3, then line 4 is "var x = 0" where it has ""' "$report"
+
+printf '%s\n' 'aa ab aa' > pair.txt
+report=$(run $'@@ pair.txt swap\naa\n@@ with\nb')
+check "swap of one line there twice on a line: message" "pair.txt: swap's lines are there 2 times, first twice on line 1; give more text so that only one place has it" "$report"
+
+printf '%s\n' 'one two' 'three' > part.txt
+run $'@@ part.txt swap\ntwo\n@@ with\n2' > /dev/null
+report=$(run $'@@ part.txt 1\nx')
+check "a line a swap kept part of stays unread: status" 1 $?
+check "a line a swap kept part of stays unread: message" "part.txt:1 was not read" "$report"
+
+fixture sample.swift
+run $'@@ sample.swift 1+\n// a\n// b' > /dev/null
+before=$(cat sample.swift)
+report=$(run $'@@ sample.swift 4-5\nx')
+check "unguarded edit below moved lines: status" 1 $?
+check "unguarded edit below moved lines: message" "sample.swift:4 needs guards or a new read: its number has not been shown since lines moved" "$report"
+check "unguarded edit below moved lines: file untouched" "$before" "$(cat sample.swift)"
+
+run $'@@ sample.swift 6-7 var x ... var y\n  var p = 0' > /dev/null
+check "guarded edit below moved lines" "$(printf '%s\n' 'struct Point {' '  var p = 0' '}')" "$(sed -n 5,7p sample.swift)"
+
+run '@@ read sample.swift 8-9' > /dev/null
+run $'@@ sample.swift 8-9\n// c' > /dev/null
+check "unguarded edit after a new read" "$(printf '%s\n' '// c' '  print(Point())')" "$(sed -n 8,9p sample.swift)"
+
+run $'@@ sample.swift 1\nimport AppKit' > /dev/null
+check "unguarded edit above moved lines" "import AppKit" "$(sed -n 1p sample.swift)"
+
+fixture sample.swift
+run $'@@ sample.swift 1\nimport AppKit\n@@ 4+\n  var w = 0\n@@ 9\n  print(1)' > /dev/null
+check "two unguarded edits in one call" "$(printf '%s\n' 'import AppKit' '' 'struct Point {' '  var x = 0' '  var w = 0' '  var y = 0' '}' '' 'func main() {' '  print(1)' '}')" "$(cat sample.swift)"
+
+fixture sample.swift
+run $'@@ sample.swift 3+\n  var a = 0' > /dev/null
+run $'@@ sample.swift 4\n  var a = 1' > /dev/null
+check "unguarded edit of inserted lines" "  var a = 1" "$(sed -n 4p sample.swift)"
+
+fixture sample.swift
+run $'@@ sample.swift swap\n  var x = 0\n@@ with\n  var x = 1' > /dev/null
+report=$(run $'@@ sample.swift 4\n  var x = 2')
+check "unguarded edit of swapped lines: status" 1 $?
+check "unguarded edit of swapped lines: message" "sample.swift:4 needs guards or a new read: its number has not been shown since lines moved" "$report"
+
+calls() {
+  mkdir -p calls
+  printf '%s\n' 'let a = old(1)' 'let b = keep(2)' > calls/one.swift
+  printf '%s\n' 'let c = old(3)' > calls/two.swift
+  printf '%s\n' 'unrelated' > calls/other.txt
+  run $'@@ find calls\nold(' > /dev/null
+}
+
+calls
+report=$(run $'@@ % :~\nold\nnew')
+check "% in the call after a find: report" '% is find "old(" in calls: 2 lines in 2 files' "$report"
+check "% in the call after a find: files" "$(printf '%s\n' 'let a = new(1)' 'let b = keep(2)' 'let c = new(3)')" "$(cat calls/one.swift calls/two.swift)"
+
+report=$(run $'@@ % *~\nnew\nnewer')
+check "% after its find was used: status" 1 $?
+check "% after its find was used: message" "% needs a find before it, in this call or an earlier one under your key; the last one was used" "$report"
+
+fresh=$(as "" '@@ read seed.txt' | head -1)
+report=$(as "${fresh#key }" $'@@ % *~\na\nb')
+check "% under a fresh key" "% needs a find before it, in this call or an earlier one under your key" "$report"
+
+report=$(as "" $'@@ % *~\na\nb')
+check "% with no key" "% needs a find before it, in this call or an earlier one under your key" "$report"
+
+calls
+printf '%s\n' 'let a = other(1)' 'let b = keep(2)' > calls/one.swift
+report=$(run $'@@ % :~\nold\nnew')
+check "% after its file changed: status" 1 $?
+check "% after its file changed: message" "$(printf '%s\n' '% is find "old(" in calls: 2 lines in 2 files' 'calls/one.swift:1 changed since the find; find again')" "$report"
+check "% after its file changed: other file untouched" "let c = old(3)" "$(cat calls/two.swift)"
+
+calls
+run $'@@ calls/other.txt swap\nunrelated\n@@ with\nchanged' > /dev/null
+run $'@@ calls/one.swift swap\nabsent\n@@ with\nx' > /dev/null
+run $'@@ % :~\nold\nnew' > /dev/null
+check "a find survives an edit of another file and a failed edit" "$(printf '%s\n' 'let a = new(1)' 'let b = keep(2)' 'let c = new(3)')" "$(cat calls/one.swift calls/two.swift)"
+
+mkdir -p listed
+printf '%s\n' 'a' 'b' > listed/one.txt
+printf 'x' > listed/two.txt
+printf 'bin\0ary' > listed/three.bin
+report=$(run '@@ find listed')
+check "a find with no text lists files" "$(printf '%s\n' '== listed/one.txt (2 lines)' '== listed/three.bin (binary)' '== listed/two.txt (1 line)')" "$report"
+
+mkdir -p ends
+printf 'a\n' > ends/1.txt
+printf 'b\n' > ends/2.txt
+printf 'c\n' > ends/3.txt
+report=$(run $'@@ find ends\n@@ % 0+\n// top\n@@ % $+\n// end')
+check "% 0+ and % \$+ after a listing: report" "$(printf '%s\n' '== ends/1.txt (1 line)' '== ends/2.txt (1 line)' '== ends/3.txt (1 line)' 'ends/1.txt: +1 from 1' 'ends/2.txt: +1 from 1' 'ends/3.txt: +1 from 1')" "$report"
+check "% 0+ and % \$+ after a listing: files" "$(printf '%s\n' '// top' 'a' '// end' '// top' 'b' '// end' '// top' 'c' '// end')" "$(cat ends/1.txt ends/2.txt ends/3.txt)"
+
+run $'@@ find ends\n// end\n@@ % 0+\n// first\n@@ % $+\n// last' > /dev/null
+check "% 0+ and % \$+ after a find with text" "$(printf '%s\n' '// first' '// top' 'a' '// end' '// last')" "$(cat ends/1.txt)"
+
+run '@@ find ends' > /dev/null
+report=$(run $'@@ % $+\n// later')
+check "% after a listing in an earlier call" "% is find in ends: 3 files" "$report"
+
+printf 'a\n' > append1.txt
+printf 'a' > append2.txt
+: > append3.txt
+report=$(run $'@@ append1.txt $+\nz')
+check "\$+ says ok" "ok" "$report"
+check "\$+ on a file with a final line break" "$(printf '%s\n' 'a' 'z' '|')" "$(cat append1.txt; echo '|')"
+run $'@@ append2.txt $+\nz' > /dev/null
+check "\$+ on a file without a final line break" "$(printf 'a\nz|')" "$(cat append2.txt; echo '|')"
+run $'@@ append3.txt $+\nz' > /dev/null
+check "\$+ on an empty file" "$(printf '%s\n' 'z' '|')" "$(cat append3.txt; echo '|')"
+
+report=$(run $'@@ find listed\n@@ % :~\na\nb')
+check "% :~ after a listing: status" 1 $?
+check "% :~ after a listing: message" "%: :~ needs a find with text" "$(tail -1 <<< "$report")"
+
+report=$(run $'@@ append1.txt $+ a\nz')
+check "\$+ with a guard" 'spec line 1: $+ takes no guard' "$report"
+
+report=$(run '@@ find/ listed')
+check "find/ with no text" "spec line 1: find takes its text on the one line after it" "$report"
+
+report=$(run '@@ find listed +2')
+check "a listing with +N" "spec line 1: find with +N takes its text on the line after it" "$report"
+
+mkdir -p many
+
+for number in $(seq 1 201); do
+  printf 'x\n' > "many/$number.txt"
+done
+
+report=$(run $'@@ find many\n@@ % 0+\ntop')
+check "% 0+ past the listing's limit: status" 1 $?
+check "% 0+ past the listing's limit: message" "%: 0+ needs every file of the find printed, and 1 of 201 were not; narrow the find" "$(tail -1 <<< "$report")"
+check "% 0+ past the listing's limit: files untouched" "x" "$(cat many/1.txt)"
 
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 

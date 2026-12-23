@@ -1,13 +1,17 @@
 #pragma once
 
+#include <cstdint>
 #include <iosfwd>
+#include <optional>
 #include <regex>
 #include <string>
 #include <vector>
 
-enum class Kind { replace, insert, swap, swapAll, swapFound, swapBlock };
+enum class Kind { replace, insert, append, swap, swapAll, swapFound, swapBlock };
 
-// A swapBlock holds the lines to find in body and the lines to put there in replacement. Once its place is found it becomes a replace.
+// A swapBlock holds the lines to find in body and the lines to put there in replacement. Once its place is found it becomes a replace,
+// byText, and keepsBefore and keepsAfter say whether its first and last lines hold text from around the match. notes are what the reply says of that text.
+// A swap made from :~ carries foundHash, the hash its line had when the find ran. An append becomes an insert after the file's last line.
 struct Edit {
   std::string label;
   Kind kind = Kind::replace;
@@ -21,15 +25,22 @@ struct Edit {
   std::vector<std::string> body;
   std::vector<std::string> replacement;
   std::regex pattern;
+  bool byText = false;
+  bool keepsBefore = false;
+  bool keepsAfter = false;
+  std::vector<std::string> notes;
+  std::optional<uint64_t> foundHash;
 };
 
-// The edits for one file, or a whole new text for it. A path of % stands for every file the find numbered `find` matched.
+// The edits for one file, or a whole new text for it. A path of % stands for every file the find numbered `find` matched,
+// or, when remembered, the files of the last find made under the key in an earlier call.
 struct FileEdits {
   std::string path;
   std::vector<Edit> edits;
   bool write = false;
   std::vector<std::string> body;
   size_t find = 0;
+  bool remembered = false;
 };
 
 using Range = std::pair<size_t, size_t>;
@@ -39,9 +50,10 @@ struct Read {
   std::vector<Range> ranges;
 };
 
-// A read of one file or a find in one place, run in spec order before any edit.
+// A read of one file or a find in one place, run in spec order before any edit. A listing is a find with no text, which lists the files of its place.
 struct Query {
   bool find = false;
+  bool listing = false;
   Read read;
   std::string place;
   std::string text;

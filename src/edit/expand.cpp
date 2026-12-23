@@ -2,8 +2,23 @@
 
 #include <algorithm>
 
-// Puts % edits on the files their find matched and gathers every file's edits into one entry: *~ is copied to each file, :~ becomes N~ on each matched line.
-bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, std::vector<FileEdits>& files, std::string& error) {
+// Checks that a % edit can go on the files its find matched: 0+ and $+ need every file printed, and :~ needs lines.
+static bool fitsFind(const Edit& edit, const std::vector<Found>& hits, std::string& error) {
+  size_t unprinted = std::count_if(hits.begin(), hits.end(), [](const Found& hit) { return !hit.printed; });
+  bool listing = std::all_of(hits.begin(), hits.end(), [](const Found& hit) { return hit.lines.empty(); });
+
+  if ((edit.kind == Kind::insert || edit.kind == Kind::append) && unprinted > 0) {
+    error = "%: " + edit.label + " needs every file of the find printed, and " + std::to_string(unprinted) + " of " + std::to_string(hits.size()) + " were not; narrow the find";
+  } else if (edit.kind == Kind::swapFound && listing) {
+    error = "%: " + edit.label + " needs a find with text";
+  }
+
+  return error.empty();
+}
+
+// Puts % edits on the files their find matched and gathers every file's edits into one entry: *~, 0+ and $+ are copied to each file,
+// and :~ becomes N~ on each matched line, holding the hash the line had when the find ran.
+bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const Held* earlier, std::vector<FileEdits>& files, std::string& error) {
   auto entry = [&](const std::string& path) -> FileEdits& {
     auto file = std::find_if(files.begin(), files.end(), [&](const FileEdits& other) { return other.path == path; });
 
@@ -22,28 +37,41 @@ bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::v
       continue;
     }
 
-    const std::vector<Found>& hits = found[source.find - 1];
+    if (source.remembered && (!earlier || earlier->state != Remembered::held)) {
+      error = "% needs a find before it, in this call or an earlier one under your key";
+
+      if (earlier && earlier->state == Remembered::used) error += "; the last one was used";
+
+      return false;
+    }
+
+    const std::vector<Found>& hits = source.remembered ? earlier->found : found[source.find - 1];
 
     if (hits.empty()) {
       error = "%: the find before it matched nothing";
       return false;
     }
 
+    for (const Edit& edit : source.edits) {
+      if (!fitsFind(edit, hits, error)) return false;
+    }
+
     for (const Found& hit : hits) {
       FileEdits& file = entry(hit.path);
 
       for (const Edit& edit : source.edits) {
-        if (edit.kind == Kind::swapAll) {
+        if (edit.kind != Kind::swapFound) {
           file.edits.push_back(edit);
           continue;
         }
 
-        for (size_t number : hit.lines) {
+        for (size_t index = 0; index < hit.lines.size(); index++) {
           Edit swap = edit;
           swap.kind = Kind::swap;
-          swap.start = number;
-          swap.end = number;
-          swap.label = std::to_string(number) + (edit.regex ? "~/" : "~");
+          swap.start = hit.lines[index];
+          swap.end = hit.lines[index];
+          swap.label = std::to_string(hit.lines[index]) + (edit.regex ? "~/" : "~");
+          swap.foundHash = hit.hashes[index];
           file.edits.push_back(swap);
         }
       }

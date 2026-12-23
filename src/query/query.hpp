@@ -8,12 +8,6 @@
 #include <string>
 #include <vector>
 
-// The lines a find matched in one file, all of them, printed or not.
-struct Found {
-  std::string path;
-  std::vector<size_t> lines;
-};
-
 // Expands a find's place into the files it names, sorted.
 bool expandPlace(const std::string& place, std::vector<std::string>& files, std::string& error);
 

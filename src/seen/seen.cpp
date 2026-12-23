@@ -12,7 +12,7 @@ uint64_t lineHash(const std::string& line) {
     hash = (hash ^ byte) * 1099511628211ull;
   }
 
-  return hash & ~seenBit;
+  return hash & ~markBits;
 }
 
 std::string mintKey(Keys& keys) {
@@ -25,7 +25,7 @@ std::string mintKey(Keys& keys) {
     for (int index = 0; index < 3; index++) {
       key += keyCharacters[random() % keyCharacters.size()];
     }
-  } while (!keys.emplace(key, Seen()).second);
+  } while (!keys.emplace(key, Held()).second);
 
   return key;
 }
@@ -43,8 +43,8 @@ Record loadRecord(const Seen* seen, const Document& document) {
     record.lines.push_back(lineHash(line));
   }
 
-  while (stable < std::min(stored.size(), count) && (stored[stable] & ~seenBit) == record.lines[stable]) {
-    record.lines[stable] |= stored[stable] & seenBit;
+  while (stable < std::min(stored.size(), count) && (stored[stable] & ~markBits) == record.lines[stable]) {
+    record.lines[stable] |= stored[stable] & markBits;
     stable++;
   }
 

@@ -85,8 +85,7 @@ def spec(path, hunks):
     lines += block
     name = ""
 
-  # The newline at the end is what keeps a blank last line in the text.
-  return "\n".join(lines) + "\n"
+  return "\n".join(lines)
 
 
 def read(session, path, prefix):

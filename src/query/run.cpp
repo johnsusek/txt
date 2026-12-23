@@ -36,7 +36,7 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
 
     for (size_t number = range.first; number <= std::min(range.second, count); number++) {
       output << number << "\t" << document.lines[number - 1] << "\n";
-      record.lines[number - 1] |= seenBit;
+      record.lines[number - 1] |= markBits;
       last = std::max(last, number);
     }
   }
@@ -125,7 +125,50 @@ static bool matches(const Query& query, const std::string& required, const std::
   return query.regex ? std::regex_search(line, query.pattern) : true;
 }
 
+// Lists the files of a place with their line counts. A binary file is listed but left out of found, and files past the limit are found but not printed.
+static bool runListing(const Query& query, std::ostream& output, std::vector<Found>& found) {
+  std::vector<std::string> files;
+  std::string error;
+  bool succeeded = true;
+  size_t listed = 0;
+
+  if (!expandPlace(query.place, files, error)) {
+    output << error << "\n";
+    return false;
+  }
+
+  std::sort(files.begin(), files.end());
+
+  if (files.empty()) output << query.place << " has no files\n";
+
+  for (const std::string& file : files) {
+    Document document;
+
+    if (!load(file, document)) {
+      output << file << ": cannot read\n";
+      succeeded = false;
+      continue;
+    }
+
+    bool binary = document.original.find('\0') < 8000;
+    bool printed = listed < printLimit;
+    listed++;
+
+    if (printed && binary) output << "== " << file << " (binary)\n";
+
+    if (printed && !binary) output << "== " << file << " (" << document.lines.size() << (document.lines.size() == 1 ? " line)\n" : " lines)\n");
+
+    if (!binary) found.push_back({file, {}, {}, document.path, printed});
+  }
+
+  if (listed > printLimit) output << "... " << listed - printLimit << " more files\n";
+
+  return succeeded;
+}
+
 static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::vector<Found>& found) {
+  if (query.listing) return runListing(query, output, found);
+
   std::vector<std::string> files;
   std::string error;
   bool succeeded = true;
@@ -155,11 +198,14 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
     if (document.original.find('\0') < 8000) continue;
 
-    Found hits{file, {}};
+    Found hits{file, {}, {}, document.path};
 
     try {
       for (size_t index = 0; index < document.lines.size(); index++) {
-        if (matches(query, required, document.lines[index])) hits.lines.push_back(index + 1);
+        if (!matches(query, required, document.lines[index])) continue;
+
+        hits.lines.push_back(index + 1);
+        hits.hashes.push_back(lineHash(document.lines[index]));
       }
     } catch (const std::regex_error& failure) {
       output << file << ": find regex failed: " << failure.what() << "\n";
@@ -189,7 +235,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
       output << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
 
-      if (width == line.size()) record.lines[number - 1] |= seenBit;
+      if (width == line.size()) record.lines[number - 1] |= markBits;
 
       printed++;
       last = number;
@@ -215,6 +261,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
     if (last > 0) seen[document.path] = record.lines;
 
+    hits.printed = last > 0;
     found.push_back(hits);
   }
 
