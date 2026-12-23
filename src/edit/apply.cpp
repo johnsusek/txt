@@ -138,6 +138,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
   std::vector<std::pair<size_t, long>> moves;
   std::string report;
   size_t next = 1;
+  size_t tail = 0;
   long shift = 0;
   long reported = 0;
 
@@ -159,6 +160,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     uint64_t hash = changed[number - 1] ? lineHash(lines[number - 1]) : record.lines[number - 1] & ~markBits;
     entries.push_back(hash | (record.lines[number - 1] & (shift == 0 ? markBits : seenBit)));
     result.push_back(std::move(lines[number - 1]));
+    tail = number;
   };
 
   for (const Edit& edit : file.edits) {
@@ -202,6 +204,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
 
       result.push_back(edit.body[index]);
       entries.push_back(lineHash(edit.body[index]) | marks);
+      tail = 0;
     }
   }
 
@@ -215,6 +218,12 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     reported = move.second;
     report += (report.empty() ? "" : ", ") + std::string(reported > 0 ? "+" : "") + std::to_string(reported) + " from " + std::to_string(move.first);
   }
+
+  // A missing final line break belongs to the file's last line or to an edit's last line. A kept line that ends the file now had its
+  // break, and an empty last line needs one or it is no line at all.
+  if (tail != 0 && tail < lines.size()) document.finalNewline = true;
+
+  if (!result.empty() && result.back().empty()) document.finalNewline = true;
 
   document.lines = std::move(result);
   record.lines = std::move(entries);

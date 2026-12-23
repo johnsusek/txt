@@ -1446,6 +1446,30 @@ printf '%s\n' a b end c end '' z > gap.txt
 run $'@@ gap.txt swap\na\n@@ ...\nend\n' > /dev/null
 check "a final line break under @@ ... takes the nearest end" "$(printf '%s\n' c end '' z)" "$(cat gap.txt)"
 
+printf 'a\nb' > open.txt
+run '@@ read open.txt' > /dev/null
+run '@@ open.txt 2 b' > /dev/null
+check "deleting the last line of a file with no final line break keeps the one above" "610a" "$(xxd -p open.txt)"
+
+printf 'a\r\nb' > open.txt
+run '@@ read open.txt' > /dev/null
+run '@@ open.txt 2 b' > /dev/null
+check "deleting the last line of a CRLF file with no final line break keeps the one above" "610d0a" "$(xxd -p open.txt)"
+
+printf 'a\nb' > open.txt
+run '@@ read open.txt' > /dev/null
+run $'@@ open.txt 2 b\nB' > /dev/null
+check "replacing the last line of a file with no final line break leaves it without" "610a42" "$(xxd -p open.txt)"
+
+run '@@ read open.txt' > /dev/null
+report=$(run $'@@ open.txt *~\nB\n')
+check "emptying the last line of a file with no final line break keeps the line: file" "610a0a" "$(xxd -p open.txt)"
+check "emptying the last line of a file with no final line break keeps the line: lines" "$(printf '%s\n' $'1\ta' $'2\t')" "$(run '@@ read open.txt')"
+
+printf 'a' > open.txt
+run $'@@ open.txt $+\n' > /dev/null
+check "a blank line added to a file with no final line break" "610a0a" "$(xxd -p open.txt)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
