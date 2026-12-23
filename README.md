@@ -19,15 +19,25 @@ Spend less time and less tokens on the most common tasks your agents perform.
 
 ## Benchmarks
 
-These 12 multi-line edits come from real sessions where an agent wrote a Python script to replace text. A fresh Claude Code agent (Opus 5.5, medium effort) made each run:
 
-| | `txt` | Bash | `txt` saves |
+| | `txt` | Bash | vs `txt` |
 |---|---|---|---|
-| Correct | 24/24 | 24/24 | |
-| Median time | 10.2 s | 13.9 s | **36% faster** |
-| Mean calls | 1.0 | 1.9 | **47% fewer** |
-| Mean output tokens | 735 | 1158 | **37% fewer** |
-| Mean input tokens | 28.9k | 41.2k | **30% fewer** |
+| Median time | 10.2 s | 13.9 s | **36% slower** |
+| Mean calls | 1.0 | 1.9 | **90% more** |
+| Mean output tokens | 735 | 1158 | **58% more** |
+| Mean input tokens | 28.9k | 41.2k | **43% more** |
+##### Two runs of 12 multi-line edits coming from real sessions where an agent wrote a Python script to replace text. (Opus 5.5, medium effort)
+
+
+
+| Tool | Calls per edit | Cycle time | vs `txt` | Output tokens | vs `txt` |
+|---|---|---|---|---|---|
+| `txt` | 1 | 2.29 s | | 11,650 | |
+| `sed` through Bash | 1 | 2.58 s | **13% slower** | 13,002 | **12% more** |
+| Edit tool | 1 | 2.85 s | **24% slower** | 18,124 | **56% more** |
+| Python heredoc through Bash | 1 | 3.01 s | **31% slower** | 19,450 | **67% more** |
+| [mcp-text-editor](https://github.com/tumf/mcp-text-editor) | 2.02 | 5.68 s | **148% slower** | 26,402 | **127% more** |
+##### To time one edit at a time, 50 Edit calls picked at random from real sessions were replayed through each tool. (Fable 5.2, low effort)
 
 ## Requirements
 
