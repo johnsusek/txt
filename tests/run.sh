@@ -1415,6 +1415,16 @@ check "a header with a space at its end" "$(printf '%s\n' 'A' 'b')" "$(cat space
 run $'@@  read spaced.txt  1-2\n@@ spaced.txt  2  b\nB' > /dev/null
 check "a header with two spaces between its words" "$(printf '%s\n' 'A' 'B')" "$(cat spaced.txt)"
 
+for number in $(seq 1 30); do
+  echo "alpha $number"
+done > typo.txt
+
+run $'@@ find typo.txt\nalpha' > /dev/null
+report=$(run $'@@ % :~\nAlpha\nbeta')
+check "% :~ that fits no line stops after ten: status" 1 $?
+check "% :~ that fits no line stops after ten: lines" 12 "$(wc -l <<< "$report" | tr -d ' ')"
+check "% :~ that fits no line stops after ten: message" "%: :~ fits none of those 10 lines, and its other lines were not checked" "$(tail -1 <<< "$report")"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

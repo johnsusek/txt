@@ -361,8 +361,21 @@ static void checkEdit(const std::string& path, const Document& document, const R
   if (errors.size() == before && !edit.guarded) checkPlaced(path, record, edit.start, edit.end, errors);
 }
 
+// A mistyped % :~ fails on every line its find matched, in every file, so its header is refused this many times and the rest of its lines go unchecked.
+constexpr size_t foundLimit = 10;
+
 void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors, std::vector<size_t>& refused) {
   for (Edit& edit : file.edits) {
+    size_t failures = edit.foundHash ? std::count(refused.begin(), refused.end(), edit.header) : 0;
+
+    if (failures > foundLimit) continue;
+
+    if (failures == foundLimit) {
+      errors.push_back(std::string("%: :~") + (edit.regex ? "/" : "") + " fits none of those " + std::to_string(foundLimit) + " lines, and its other lines were not checked");
+      refused.push_back(edit.header);
+      continue;
+    }
+
     size_t before = errors.size();
     checkEdit(file.path, document, record, edit, errors);
 
