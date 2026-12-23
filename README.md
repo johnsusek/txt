@@ -75,3 +75,7 @@ See [USAGE.md](USAGE.md) for the spec format, with examples of each header and w
 ```bash
 make test
 ```
+
+## License
+
+[MIT](LICENSE)
