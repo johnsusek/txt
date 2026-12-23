@@ -3,6 +3,8 @@ import json
 import sys
 from collections import Counter
 
+from hunks import groups
+
 guard_length = int(sys.argv[2]) if len(sys.argv) > 2 else 16
 anchor_length = 6
 # What each call costs on top of its text. Edit and txt are tool calls, priced by their argument values alone, and txt's key is one of those.
@@ -13,37 +15,6 @@ wrappers = {
   "txt": "abcd",
   "sed": "sed -i '' '' \n",
 }
-
-
-def groups(hunks):
-  """Yields (first old line number, removed lines, added lines, context line before) for each run of changed lines."""
-  for hunk in hunks:
-    lines = hunk["lines"]
-    number = hunk["oldStart"]
-    index = 0
-    previous = ""
-
-    while index < len(lines):
-      if lines[index][:1] in (" ", ""):
-        previous = lines[index][1:]
-        number += 1
-        index += 1
-        continue
-
-      removed = []
-      added = []
-      start = number
-
-      while index < len(lines) and lines[index][:1] not in (" ", ""):
-        if lines[index].startswith("-"):
-          removed.append(lines[index][1:])
-          number += 1
-        elif lines[index].startswith("+"):
-          added.append(lines[index][1:])
-
-        index += 1
-
-      yield start, removed, added, previous
 
 
 def common_prefix(left, right):
