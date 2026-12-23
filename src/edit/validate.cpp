@@ -214,6 +214,12 @@ static void misfit(const std::string& path, const std::vector<std::string>& line
       return;
     }
 
+    if (trimmed(line) == trimmed(want)) {
+      bool leading = lines[number - 1].substr(0, lines[number - 1].size() - line.size()) != want.substr(0, want.size() - unindented(want).size());
+      errors.push_back(message + (leading ? " has other indentation and trailing whitespace" : " has other trailing whitespace"));
+      return;
+    }
+
     errors.push_back(message + " is \"" + trimmed(line).substr(0, 60) + "\" where it has \"" + trimmed(want).substr(0, 60) + "\"");
     return;
   }

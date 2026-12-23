@@ -981,6 +981,13 @@ check "swap whose first line has other indentation: message" 'sample.swift: no l
 report=$(run $'@@ sample.swift swap\n  var x = 0\n    var y = 0\n@@ with\nnone')
 check "swap whose second line has other indentation: message" "sample.swift: swap matches 1 of its 2 lines from line 4, then line 5 has other indentation" "$report"
 
+printf '%s\n' 'func c() {' '  let x = 1 ' '  return x' > trailing.swift
+report=$(run $'@@ trailing.swift swap\nfunc c() {\n  let x = 1\n  return x\n@@ with\nnone')
+check "swap whose middle line has other trailing whitespace: message" "trailing.swift: swap matches 1 of its 3 lines from line 1, then line 2 has other trailing whitespace" "$report"
+
+report=$(run $'@@ trailing.swift swap\nfunc c() {\n\tlet x = 1\n  return x\n@@ with\nnone')
+check "swap whose middle line has other indentation and trailing whitespace: message" "trailing.swift: swap matches 1 of its 3 lines from line 1, then line 2 has other indentation and trailing whitespace" "$report"
+
 printf '%s\n' 'a' 'b' 'a' 'b' > twice.txt
 report=$(run $'@@ twice.txt swap\na\nb\n@@ with\nc')
 check "swap of lines there twice: message" "twice.txt: swap's lines are there 2 times, first at lines 1 and 3; give more lines so that only one place has them" "$report"
