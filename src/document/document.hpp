@@ -11,6 +11,7 @@ struct Document {
   std::vector<std::string> lines;
   uint64_t device = 0;
   uint64_t inode = 0;
+  bool binary = false;
   bool finalNewline = true;
   bool carriageReturns = false;
   bool created = false;
@@ -19,8 +20,8 @@ struct Document {
 // Fills the document from the file a path leads to, symbolic links followed.
 bool load(const std::string& name, Document& document);
 
-// The two halves of load, for a find, which drops most files on their text alone: loadText fills all but the lines, and splitLines fills those.
-bool loadText(const std::string& name, Document& document);
+// The two halves of load, for a find, which drops most files on their text alone: loadText fills all but the lines, holding only the head of a binary file, and splitLines fills those.
+bool loadText(const std::string& name, const std::string& resolved, Document& document);
 void splitLines(Document& document);
 
 // Makes an empty document for a file that does not exist yet, whose folders are made when it is written. False if something is at the path.

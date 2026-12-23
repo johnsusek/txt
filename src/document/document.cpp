@@ -10,61 +10,81 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static bool contents(const std::string& path, std::string& text) {
+// A NUL byte in a file's first this many bytes marks it as binary.
+constexpr size_t binaryHead = 8000;
+
+// Reads the head of the file, then the rest into a string of the file's size, or with stopAtBinary, nothing past the head of a binary file.
+// A file that shrank since gives the bytes it still has.
+static bool contents(const std::string& path, std::string& text, bool stopAtBinary) {
   std::ifstream input(path, std::ios::binary | std::ios::ate);
   std::streamoff size = input ? static_cast<std::streamoff>(input.tellg()) : -1;
 
   if (size < 0) return false;
 
-  // One read into a string of the file's size. A file that shrank since gives the bytes it still has.
-  text.resize(size);
+  size_t head = std::min<size_t>(size, binaryHead);
   input.seekg(0);
-  input.read(text.data(), size);
+  text.resize(head);
+  input.read(text.data(), head);
   text.resize(input.gcount());
+
+  if (text.size() < head || (stopAtBinary && text.find('\0') != std::string::npos)) return !input.bad();
+
+  text.resize(size);
+  input.read(text.data() + head, size - head);
+  text.resize(head + input.gcount());
   return !input.bad();
 }
 
-bool loadText(const std::string& name, Document& document) {
-  std::error_code failure;
-  std::filesystem::path resolved = std::filesystem::canonical(name, failure);
+// Fills all of a document but its lines from the file at resolved, the path name leads to with links followed.
+static bool fill(const std::string& name, const std::string& resolved, Document& document, bool whole) {
   struct stat status;
 
-  if (failure || stat(resolved.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) return false;
+  if (stat(resolved.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) return false;
 
-  if (!contents(resolved.string(), document.original)) return false;
+  if (!contents(resolved, document.original, !whole)) return false;
 
+  const std::string& text = document.original;
   document.name = name;
-  document.path = resolved.string();
+  document.path = resolved;
   document.device = static_cast<uint64_t>(status.st_dev);
   document.inode = status.st_ino;
+  document.binary = text.find('\0') < binaryHead;
+  document.finalNewline = text.empty() || text.back() == '\n';
+
+  // A file is CRLF only when it has a line break and every one is \r\n. In any other file a \r stays part of its line, so a line no edit touches
+  // is written back byte for byte. The search stops at the first lone \n, so an LF file is read only up to its first line break.
+  size_t lone = text.find('\n');
+  bool broken = lone != std::string::npos;
+
+  while (lone != std::string::npos && lone > 0 && text[lone - 1] == '\r') {
+    lone = text.find('\n', lone + 1);
+  }
+
+  document.carriageReturns = broken && lone == std::string::npos;
   return true;
 }
 
+bool loadText(const std::string& name, const std::string& resolved, Document& document) { return fill(name, resolved, document, false); }
+
 void splitLines(Document& document) {
   const std::string& text = document.original;
-  document.finalNewline = text.empty() || text.back() == '\n';
   size_t position = 0;
+  document.lines.reserve(std::count(text.begin(), text.end(), '\n') + 1);
 
   while (position < text.size()) {
     size_t newline = text.find('\n', position);
     size_t stop = newline == std::string::npos ? text.size() : newline;
-    document.lines.push_back(text.substr(position, stop - position));
+    size_t cut = document.carriageReturns && newline != std::string::npos ? 1 : 0;
+    document.lines.emplace_back(text, position, stop - position - cut);
     position = stop + 1;
-  }
-
-  // A file is CRLF only when every line break in it is one. In any other file a \r stays part of its line, so a line no edit touches is written back byte for byte.
-  size_t terminated = document.lines.size() - (document.finalNewline ? 0 : 1);
-  document.carriageReturns = terminated > 0 && std::all_of(document.lines.begin(), document.lines.begin() + terminated, [](const std::string& line) { return !line.empty() && line.back() == '\r'; });
-
-  if (!document.carriageReturns) return;
-
-  for (size_t index = 0; index < terminated; index++) {
-    document.lines[index].pop_back();
   }
 }
 
 bool load(const std::string& name, Document& document) {
-  if (!loadText(name, document)) return false;
+  std::error_code failure;
+  std::filesystem::path resolved = std::filesystem::canonical(name, failure);
+
+  if (failure || !fill(name, resolved.string(), document, true)) return false;
 
   splitLines(document);
   return true;
@@ -90,6 +110,13 @@ bool create(const std::string& name, Document& document) {
 static std::string rendered(const Document& document) {
   std::string ending = document.carriageReturns ? "\r\n" : "\n";
   std::string text;
+  size_t size = 0;
+
+  for (const std::string& line : document.lines) {
+    size += line.size() + ending.size();
+  }
+
+  text.reserve(size);
 
   for (size_t index = 0; index < document.lines.size(); index++) {
     text += document.lines[index];
@@ -172,7 +199,7 @@ std::string commit(const std::vector<Document>& documents) {
     const Document& document = documents[index];
     std::string now;
 
-    if (document.created || (contents(document.path, now) && now == document.original)) continue;
+    if (document.created || (contents(document.path, now, false) && now == document.original)) continue;
 
     error = document.name + ": changed during the call, so nothing was written; read it again";
   }

@@ -40,7 +40,7 @@ static std::vector<Entry> headings(const Document& document) {
     }
 
     if (fence != '\0') {
-      if (mark == fence && run >= fenceLength && trimmed(line.substr(start + run)).empty()) fence = '\0';
+      if (mark == fence && run >= fenceLength && blank(std::string_view(line).substr(start + run))) fence = '\0';
 
       continue;
     }

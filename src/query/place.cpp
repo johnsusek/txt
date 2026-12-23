@@ -64,7 +64,8 @@ static std::string globRegex(const std::string& glob) {
 // Walks a folder for files, skipping hidden folders, node_modules and links to folders below it. A depth of 0 has no limit.
 // A folder this process may not open, or one deleted since it was listed, is passed over; any other that cannot be listed fails the walk,
 // so a find never gives part of a tree as all of it.
-static bool walk(const std::string& folder, size_t depth, bool trimDot, const std::regex* pattern, std::vector<std::string>& files, std::string& error) {
+// resolved is the folder's own path with links followed. A file's resolved path is built from it, so only a link needs a lookup.
+static bool walk(const std::string& folder, const fs::path& resolved, size_t depth, bool trimDot, const std::regex* pattern, std::vector<PlaceFile>& files, std::string& error) {
   std::error_code failure;
   fs::directory_iterator iterator(folder, failure);
 
@@ -79,7 +80,7 @@ static bool walk(const std::string& folder, size_t depth, bool trimDot, const st
     if (entry.is_directory(broken)) {
       bool skipped = name[0] == '.' || name == "node_modules" || depth == 1 || entry.is_symlink(broken);
 
-      if (!skipped && !walk(path, depth > 0 ? depth - 1 : 0, trimDot, pattern, files, error)) return false;
+      if (!skipped && !walk(path, resolved / name, depth > 0 ? depth - 1 : 0, trimDot, pattern, files, error)) return false;
 
       continue;
     }
@@ -88,7 +89,9 @@ static bool walk(const std::string& folder, size_t depth, bool trimDot, const st
 
     if (trimDot && path.rfind("./", 0) == 0) path = path.substr(2);
 
-    if (!pattern || std::regex_match(path, *pattern)) files.push_back(path);
+    if (pattern && !std::regex_match(path, *pattern)) continue;
+
+    files.push_back({path, entry.is_symlink(broken) ? fs::canonical(entry.path(), broken).string() : (resolved / name).string()});
   }
 
   if (!failure || failure == std::errc::permission_denied || failure == std::errc::operation_not_permitted || failure == std::errc::no_such_file_or_directory) return true;
@@ -97,14 +100,14 @@ static bool walk(const std::string& folder, size_t depth, bool trimDot, const st
   return false;
 }
 
-bool expandPlace(const std::string& place, std::vector<std::string>& files, std::string& error) {
+bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::string& error) {
   std::error_code failure;
 
   // A place that is there as written is taken as written, so a folder named [id] is no pattern.
-  if (fs::is_directory(place, failure)) return walk(place, 0, false, nullptr, files, error);
+  if (fs::is_directory(place, failure)) return walk(place, fs::canonical(place, failure), 0, false, nullptr, files, error);
 
   if (fs::is_regular_file(place, failure)) {
-    files.push_back(place);
+    files.push_back({place, fs::canonical(place, failure).string()});
     return true;
   }
 
@@ -126,7 +129,7 @@ bool expandPlace(const std::string& place, std::vector<std::string>& files, std:
   try {
     std::regex pattern(globRegex(place));
 
-    if (!walk(base, depth, cut == std::string::npos, &pattern, files, error)) return false;
+    if (!walk(base, fs::canonical(base, failure), depth, cut == std::string::npos, &pattern, files, error)) return false;
   } catch (const std::regex_error&) {
     files.resize(before);
     error = place + ": bad pattern";

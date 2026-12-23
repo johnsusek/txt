@@ -111,7 +111,7 @@ static std::string unindented(const std::string& text) { return text.substr(std:
 // Whether the line of a run at index, of count, fits a file line. A free first line may end the file line and a free last line start it;
 // any other, and any blank one, is all of it.
 static bool fits(const std::string& line, const std::string& wanted, size_t index, size_t count, bool firstFree, bool lastFree) {
-  if (trimmed(wanted).empty()) return line == wanted;
+  if (blank(wanted)) return line == wanted;
 
   if (index == 0 && firstFree) return line.ends_with(wanted);
 
@@ -132,9 +132,10 @@ struct Search {
 static Search search(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, size_t from, bool firstFree, bool lastFree) {
   Search found;
   size_t total = wanted.size();
+  bool anywhere = total == 1 && firstFree && lastFree && !blank(wanted[0]);
 
   for (size_t index = from; index < lines.size(); index++) {
-    if (total == 1 && firstFree && lastFree && !trimmed(wanted[0]).empty()) {
+    if (anywhere) {
       for (size_t column = lines[index].find(wanted[0]); column != std::string::npos; column = lines[index].find(wanted[0], column + 1)) {
         found.places.push_back({index, column});
       }
@@ -207,7 +208,7 @@ static void misfit(const std::string& path, const std::vector<std::string>& line
 
     if (matched + 1 == total) indentation = line.starts_with(unindented(want));
 
-    if (trimmed(want).empty()) indentation = trimmed(line).empty();
+    if (blank(want)) indentation = blank(line);
 
     if (indentation) {
       errors.push_back(message + " has other indentation");
@@ -289,7 +290,7 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
   std::vector<std::string> body = edit.replacement;
 
   // With nothing to put in, the lines go, unless text is left around the match: then one line holds it.
-  if (body.empty() && !trimmed(before + after).empty()) body.push_back(before + after);
+  if (body.empty() && !blank(before + after)) body.push_back(before + after);
 
   if (!edit.replacement.empty()) {
     body.front() = before + body.front();
@@ -299,7 +300,7 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
   edit.kind = Kind::replace;
   edit.start = index + 1;
   edit.end = last + 1;
-  edit.body = body;
+  edit.body = std::move(body);
   edit.byText = true;
   edit.keepsBefore = !before.empty();
   edit.keepsAfter = !after.empty();

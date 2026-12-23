@@ -1,6 +1,7 @@
 #include "edit/edit.hpp"
 
 #include <algorithm>
+#include <unordered_map>
 
 // Checks that a % edit can go on the files its find matched: 0+ and $+ need every file printed, and :~ needs lines.
 static bool fitsFind(const Edit& edit, const std::vector<Found>& hits, std::string& error) {
@@ -19,13 +20,14 @@ static bool fitsFind(const Edit& edit, const std::vector<Found>& hits, std::stri
 // Puts % edits on the files their find matched and gathers every file's edits into one entry: *~, 0+ and $+ are copied to each file,
 // and :~ becomes N~ on each matched line, holding the hash the line had when the find ran.
 bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const Held* earlier, std::vector<FileEdits>& files, std::string& error) {
+  std::unordered_map<std::string, size_t> places;
+
   auto entry = [&](const std::string& path) -> FileEdits& {
-    auto file = std::find_if(files.begin(), files.end(), [&](const FileEdits& other) { return other.path == path; });
+    auto [place, added] = places.emplace(path, files.size());
 
-    if (file != files.end()) return *file;
+    if (added) files.push_back({path, {}, false, {}, 0});
 
-    files.push_back({path, {}, false, {}, 0});
-    return files.back();
+    return files[place->second];
   };
 
   for (const FileEdits& source : entries) {

@@ -5,7 +5,7 @@
 
 static const std::string keyCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
 
-uint64_t lineHash(const std::string& line) {
+uint64_t lineHash(std::string_view line) {
   uint64_t hash = 14695981039346656037ull;
 
   for (unsigned char byte : line) {
@@ -31,13 +31,13 @@ std::string mintKey(Keys& keys) {
 }
 
 Record loadRecord(const Seen* seen, const Document& document) {
+  static const std::vector<uint64_t> none;
+  auto held = seen ? seen->find(document.path) : Seen::const_iterator();
+  const std::vector<uint64_t>& stored = seen && held != seen->end() ? held->second : none;
   Record record;
-  std::vector<uint64_t> stored;
-
-  if (seen && seen->contains(document.path)) stored = seen->at(document.path);
-
   size_t count = document.lines.size();
   size_t stable = 0;
+  record.lines.reserve(count);
 
   for (const std::string& line : document.lines) {
     record.lines.push_back(lineHash(line));

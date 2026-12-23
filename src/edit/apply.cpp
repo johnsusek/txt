@@ -4,8 +4,9 @@
 #include <algorithm>
 
 std::vector<Hit> swapHits(const Edit& edit, const std::string& line) {
+  static const std::string none;
   std::vector<Hit> hits;
-  std::string replacement = edit.body.size() > 1 ? edit.body[1] : "";
+  const std::string& replacement = edit.body.size() > 1 ? edit.body[1] : none;
 
   if (edit.regex) {
     for (std::sregex_iterator match(line.begin(), line.end(), edit.pattern), last; match != last; ++match) {
@@ -47,7 +48,7 @@ struct Sweep {
 
 // Runs every *~ of a file over the lines no numbered edit owns. Each reads the lines as they were before the call, so one never changes
 // what another put in, and two that take the same text on a line clash. A replaced range keeps the text its edit gives it, and a line N~ also changes is a clash.
-static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>& owner, std::vector<std::string>& lines, std::string& report, std::vector<std::string>& errors, std::vector<size_t>& refused) {
+static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>& owner, std::vector<std::string>& lines, std::vector<bool>& changed, std::string& report, std::vector<std::string>& errors, std::vector<size_t>& refused) {
   std::vector<Sweep> sweeps;
 
   for (const Edit& edit : file.edits) {
@@ -63,7 +64,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
   for (size_t index = 0; index < lines.size(); index++) {
     if (owner[index] && owner[index]->kind == Kind::replace) continue;
 
-    std::string place = file.path + ":" + std::to_string(index + 1);
+    auto place = [&]() { return file.path + ":" + std::to_string(index + 1); };
     std::vector<Hit> taken;
     std::vector<const Sweep*> takers;
 
@@ -88,7 +89,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
       }
 
       if (std::any_of(hits.begin(), hits.end(), [](const Hit& hit) { return hit.length == 0; })) {
-        refuse(sweep, place + " regex matches empty text");
+        refuse(sweep, place() + " regex matches empty text");
         continue;
       }
 
@@ -99,7 +100,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
 
       if (clash != taken.end()) {
         const Edit& other = *takers[clash - taken.begin()]->edit;
-        refuse(sweep, place + " " + edit.label + " \"" + edit.body[0] + "\" overlaps " + other.label + " \"" + other.body[0] + "\"");
+        refuse(sweep, place() + " " + edit.label + " \"" + edit.body[0] + "\" overlaps " + other.label + " \"" + other.body[0] + "\"");
         continue;
       }
 
@@ -112,6 +113,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
 
     std::sort(taken.begin(), taken.end(), [](const Hit& left, const Hit& right) { return left.position < right.position; });
     lines[index] = spliced(lines[index], taken);
+    changed[index] = true;
   }
 
   for (Sweep& sweep : sweeps) {
@@ -127,8 +129,10 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
 }
 
 std::string apply(const FileEdits& file, Document& document, Record& record, std::vector<Written>& written, std::vector<std::string>& errors, std::vector<size_t>& refused) {
-  std::vector<std::string> lines = document.lines;
+  // No edit owns a line twice, and each is kept or replaced once, so the document's lines are moved out and back rather than copied.
+  std::vector<std::string> lines = std::move(document.lines);
   std::vector<const Edit*> owner(lines.size(), nullptr);
+  std::vector<bool> changed(lines.size(), false);
   std::vector<std::string> result;
   std::vector<uint64_t> entries;
   std::vector<std::pair<size_t, long>> moves;
@@ -145,13 +149,16 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     }
   }
 
-  swapEverywhere(file, owner, lines, report, errors, refused);
+  result.reserve(lines.size());
+  entries.reserve(lines.size());
+  swapEverywhere(file, owner, lines, changed, report, errors, refused);
 
   // A kept line stays read or unread as it was, under the hash of what it now holds, so a line a swap changed counts as read only if it was read before.
-  // It stays placed only while the edits above it have left the count of lines as it was.
+  // It stays placed only while the edits above it have left the count of lines as it was. A line no swap changed keeps the hash it has.
   auto keep = [&](size_t number) {
-    result.push_back(lines[number - 1]);
-    entries.push_back(lineHash(lines[number - 1]) | (record.lines[number - 1] & (shift == 0 ? markBits : seenBit)));
+    uint64_t hash = changed[number - 1] ? lineHash(lines[number - 1]) : record.lines[number - 1] & ~markBits;
+    entries.push_back(hash | (record.lines[number - 1] & (shift == 0 ? markBits : seenBit)));
+    result.push_back(std::move(lines[number - 1]));
   };
 
   for (const Edit& edit : file.edits) {
@@ -164,7 +171,8 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     next = edit.end + 1;
 
     if (edit.kind == Kind::swap) {
-      lines[edit.start - 1] = spliced(document.lines[edit.start - 1], swapHits(edit, document.lines[edit.start - 1]));
+      lines[edit.start - 1] = spliced(lines[edit.start - 1], swapHits(edit, lines[edit.start - 1]));
+      changed[edit.start - 1] = true;
       keep(edit.start);
       continue;
     }
@@ -176,7 +184,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     shift += change;
 
     // Two edits can end at one line, an insertion after a replaced range or a second insertion. Only the last of them says how far the next line moved.
-    if (change != 0 && edit.end < document.lines.size()) {
+    if (change != 0 && edit.end < lines.size()) {
       if (!moves.empty() && moves.back().first == edit.end + 1) moves.pop_back();
 
       moves.push_back({edit.end + 1, shift});
@@ -197,7 +205,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     }
   }
 
-  for (; next <= document.lines.size(); next++) {
+  for (; next <= lines.size(); next++) {
     keep(next);
   }
 
@@ -208,7 +216,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     report += (report.empty() ? "" : ", ") + std::string(reported > 0 ? "+" : "") + std::to_string(reported) + " from " + std::to_string(move.first);
   }
 
-  document.lines = result;
-  record.lines = entries;
+  document.lines = std::move(result);
+  record.lines = std::move(entries);
   return report;
 }

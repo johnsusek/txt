@@ -5,6 +5,7 @@
 #include <optional>
 #include <regex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 enum class Kind { replace, insert, append, swap, swapAll, swapFound, swapBlock };
@@ -84,4 +85,5 @@ extern const char* usage;
 extern const char* instructions;
 
 std::string trimmed(const std::string& text);
+bool blank(std::string_view text);
 bool readSpec(std::istream& input, Spec& spec, std::string& error);

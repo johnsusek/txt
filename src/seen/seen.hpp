@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -50,7 +51,7 @@ struct Held {
 // Every key handed out so far. They are kept in memory, so they last as long as the server does.
 using Keys = std::unordered_map<std::string, Held>;
 
-uint64_t lineHash(const std::string& line);
+uint64_t lineHash(std::string_view line);
 
 // Nothing in a tool call tells one agent from another, so each holds a key. Returns a new one, already added to keys.
 std::string mintKey(Keys& keys);

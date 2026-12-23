@@ -80,6 +80,9 @@ std::string trimmed(const std::string& text) {
   return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
 }
 
+// Whether trimmed would leave nothing, without making the trimmed copy.
+bool blank(std::string_view text) { return text.find_first_not_of(" \t\r") == std::string_view::npos; }
+
 static bool parseLines(const std::string& token, Range& range) {
   size_t dash = token.find('-');
   std::string first = token.substr(0, dash);
@@ -181,7 +184,7 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
 
     std::string padded = " " + header.substr(stop) + " ";
     size_t separator = padded.find(" ... ");
-    edit.guarded = !trimmed(padded).empty();
+    edit.guarded = !blank(padded);
     edit.hasLastGuard = separator != std::string::npos;
     edit.firstGuard = trimmed(padded.substr(0, separator));
 
@@ -254,7 +257,7 @@ static bool checkSwap(const std::string& path, Edit& edit, std::string& error) {
 
 // A plain find with no text is a listing of its place's files.
 static bool checkFind(Query& query, std::vector<std::string>& body, std::string& error) {
-  while (!body.empty() && trimmed(body.back()).empty()) {
+  while (!body.empty() && blank(body.back())) {
     body.pop_back();
   }
 
@@ -330,7 +333,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
 
     if (target == Target::find && !checkFind(spec.queries.back(), body, error)) return false;
 
-    bool stray = std::any_of(body.begin(), body.end(), [](const std::string& text) { return !trimmed(text).empty(); });
+    bool stray = std::any_of(body.begin(), body.end(), [](const std::string& text) { return !blank(text); });
 
     if ((target == Target::none || target == Target::read) && stray) error = "text after a header that takes none";
 

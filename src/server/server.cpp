@@ -31,15 +31,18 @@ static const json tool = {
   {"annotations", {{"destructiveHint", true}, {"openWorldHint", false}}}
 };
 
-// What an object holds under a name, or null if it holds nothing there or is no object.
-static json member(const json& object, const std::string& name) {
-  if (!object.is_object() || !object.contains(name)) return nullptr;
+static const json none;
 
-  return object[name];
+// What an object holds under a name, or null if it holds nothing there or is no object. A reference, so a long spec is not copied.
+static const json& member(const json& object, const std::string& name) {
+  if (!object.is_object()) return none;
+
+  auto found = object.find(name);
+  return found == object.end() ? none : *found;
 }
 
 static std::string text(const json& object, const std::string& name) {
-  json value = member(object, name);
+  const json& value = member(object, name);
   return value.is_string() ? value.get<std::string>() : "";
 }
 
@@ -51,12 +54,13 @@ static json failure(int code, const std::string& message) {
 static json callTool(const json& arguments, Keys& keys) {
   std::ostringstream output;
   bool succeeded = false;
-  json key = member(arguments, "key");
+  const json& spec = member(arguments, "spec");
+  const json& key = member(arguments, "key");
 
-  if (member(arguments, "spec").is_string() && (key.is_null() || key.is_string())) {
+  if (spec.is_string() && (key.is_null() || key.is_string())) {
     // Nothing a spec throws may end the server, since every key's record of read lines would go with it.
     try {
-      succeeded = runSpec(text(arguments, "spec"), text(arguments, "key"), keys, output);
+      succeeded = runSpec(spec.get_ref<const std::string&>(), text(arguments, "key"), keys, output);
     } catch (const std::exception& failure) {
       output << "txt failed: " << failure.what() << "\n";
     }
@@ -64,25 +68,28 @@ static json callTool(const json& arguments, Keys& keys) {
     output << "spec has to be a string, and so does key if there is one\n";
   }
 
-  std::string said = output.str();
+  std::string said = std::move(output).str();
 
   if (said.empty()) said = "ok\n";
 
   said.pop_back();
-  json content = {{"type", "text"}, {"text", said}};
-  return {{"content", json::array({content})}, {"isError", !succeeded}};
+  json content = {{"type", "text"}, {"text", std::move(said)}};
+  json result = {{"content", json::array()}, {"isError", !succeeded}};
+  result["content"].push_back(std::move(content));
+  return result;
 }
 
 // The reply to one request, holding either its result or its error.
 static json answer(const json& request, Keys& keys) {
   std::string method = text(request, "method");
-  json params = member(request, "params");
-  json version = member(member(params, "_meta"), versionField);
+  const json& params = member(request, "params");
+  const json& version = member(member(params, "_meta"), versionField);
   json result;
+  json reply;
 
   // A request that names its protocol version is the stateless kind that 2026-07-28 brought in. One that names none belongs to an initialize handshake.
   if (!version.is_null() && version != modern) {
-    json reply = failure(-32022, "Unsupported protocol version");
+    reply = failure(-32022, "Unsupported protocol version");
     reply["error"]["data"] = {{"supported", json::array({modern})}, {"requested", version}};
     return reply;
   }
@@ -105,7 +112,10 @@ static json answer(const json& request, Keys& keys) {
     return failure(-32601, "Method not found: " + method);
   }
 
-  if (version.is_null() && method != "server/discover") return {{"result", result}};
+  if (version.is_null() && method != "server/discover") {
+    reply["result"] = std::move(result);
+    return reply;
+  }
 
   result["resultType"] = "complete";
   result["_meta"]["io.modelcontextprotocol/serverInfo"] = serverInfo;
@@ -115,7 +125,8 @@ static json answer(const json& request, Keys& keys) {
     result["cacheScope"] = "public";
   }
 
-  return {{"result", result}};
+  reply["result"] = std::move(result);
+  return reply;
 }
 
 int main() {
@@ -124,7 +135,7 @@ int main() {
   raiseFileLimit();
 
   while (std::getline(std::cin, line)) {
-    if (trimmed(line).empty()) continue;
+    if (blank(line)) continue;
 
     json request = json::parse(line, nullptr, false);
     json reply;

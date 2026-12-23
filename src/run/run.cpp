@@ -6,6 +6,7 @@
 #include "spec/spec.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -62,7 +63,7 @@ static bool refuse(const std::vector<std::string>& errors, const std::vector<siz
     named = " under key " + minted;
   }
 
-  holder->pending = files;
+  holder->pending = std::move(files);
   output << "nothing edited; " << kept.size() << " of " << headers.size() << " edits passed and are held" << named << ": send \"@@ again\", then only the refused ones, corrected\n";
   return false;
 }
@@ -140,45 +141,56 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     }
   }
 
-  for (FileEdits file : spec.files) {
+  bool recalls = std::any_of(spec.files.begin(), spec.files.end(), [](const FileEdits& file) { return file.remembered; });
+
+  for (FileEdits& file : spec.files) {
     if (file.write) file.header += raise;
 
     for (Edit& edit : file.edits) {
       edit.header += raise;
     }
 
-    entries.push_back(file);
+    entries.push_back(std::move(file));
   }
 
-  bool writes = std::any_of(entries.begin(), entries.end(), [](const FileEdits& file) { return file.write; });
+  // A write needs what the key had read before this call, which the call's own reads then add to, so the stored lines of each file written are kept aside.
   Seen earlier;
 
-  if (holder && writes) earlier = holder->seen;
+  for (const FileEdits& file : entries) {
+    if (!holder || !file.write) continue;
 
-  // % with no find before it stands for the key's find from before this call, which this call's own finds then replace.
-  bool recalls = std::any_of(spec.files.begin(), spec.files.end(), [](const FileEdits& file) { return file.remembered; });
-  Held recalled;
+    std::error_code failure;
+    auto stored = holder->seen.find(std::filesystem::canonical(file.path, failure).string());
 
-  if (holder && recalls) {
-    recalled.found = holder->found;
-    recalled.find = holder->find;
-    recalled.listing = holder->listing;
-    recalled.state = holder->state;
+    if (stored != holder->seen.end()) earlier.insert(*stored);
+  }
+
+  // % with no find before it stands for the key's find from before this call. The call's own finds replace that one, so then it is copied first.
+  bool finds = std::any_of(spec.queries.begin(), spec.queries.end(), [](const Query& query) { return query.find; });
+  const Held* recalled = holder;
+  Held copied;
+
+  if (holder && recalls && finds) {
+    copied.found = holder->found;
+    copied.find = holder->find;
+    copied.listing = holder->listing;
+    copied.state = holder->state;
+    recalled = &copied;
   }
 
   // A % :~ that succeeds prints nothing else, so this line is what tells the caller which find it took.
-  if (recalls && recalled.state == Remembered::held) {
+  if (recalls && recalled && recalled->state == Remembered::held) {
     size_t lines = 0;
 
-    for (const Found& hit : recalled.found) {
+    for (const Found& hit : recalled->found) {
       lines += hit.lines.size();
     }
 
-    output << "% is " << recalled.find << ": ";
+    output << "% is " << recalled->find << ": ";
 
-    if (!recalled.listing) output << lines << (lines == 1 ? " line in " : " lines in ");
+    if (!recalled->listing) output << lines << (lines == 1 ? " line in " : " lines in ");
 
-    output << recalled.found.size() << (recalled.found.size() == 1 ? " file\n" : " files\n");
+    output << recalled->found.size() << (recalled->found.size() == 1 ? " file\n" : " files\n");
   }
 
   if (!holder && !spec.queries.empty()) {
@@ -213,7 +225,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   std::vector<FileEdits> files;
 
-  if (!expandFound(entries, found, holder ? &recalled : nullptr, files, error)) return fail({error}, output);
+  if (!expandFound(entries, found, recalled, files, error)) return fail({error}, output);
 
   // validate turns swaps into replaces and sorts the edits, so what a refused call holds is copied before it runs.
   std::vector<FileEdits> sent = files;
@@ -271,13 +283,13 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     validate(files[index], document, records[index], errors, refused);
   }
 
-  if (!errors.empty()) return refuse(errors, refused, sent, holder, keys, output);
+  if (!errors.empty()) return refuse(errors, refused, std::move(sent), holder, keys, output);
 
   for (size_t index = 0; index < files.size(); index++) {
     if (!files[index].write) reports[index] = apply(files[index], documents[index], records[index], written[index], errors, refused);
   }
 
-  if (!errors.empty()) return refuse(errors, refused, sent, holder, keys, output);
+  if (!errors.empty()) return refuse(errors, refused, std::move(sent), holder, keys, output);
 
   error = commit(documents);
 
@@ -309,7 +321,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     // The seams mark the lines they print as read, so the record is stored after them.
     hidden += printSeams(documents[index], records[index], written[index], budget, output);
 
-    if (holder) holder->seen[path] = records[index].lines;
+    if (holder) holder->seen[path] = std::move(records[index].lines);
   }
 
   if (hidden > 0) output << "... " << hidden << (hidden == 1 ? " more edit not shown\n" : " more edits not shown\n");

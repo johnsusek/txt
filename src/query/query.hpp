@@ -15,8 +15,14 @@ constexpr size_t widthLimit = 300;
 // Prints a numbered line, cut at widthLimit, and returns whether it printed whole. A cut line is not all the caller saw, so it stays unread.
 bool printLine(std::ostream& output, size_t number, const std::string& line);
 
-// Expands a find's place into the files it names, sorted.
-bool expandPlace(const std::string& place, std::vector<std::string>& files, std::string& error);
+// A file a place holds: its name as the place gives it, which a reply shows, and the path it resolves to, links followed.
+struct PlaceFile {
+  std::string name;
+  std::string resolved;
+};
+
+// Expands a find's place into the files it names.
+bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::string& error);
 
 // The numbers of the lines inside ranges that outline a document: in a Markdown file its headings, and in any other the lines that open
 // an indented block and start with neither a closing bracket nor a control word. Only the two shallowest depths found there are kept.

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <ostream>
+#include <string_view>
 
 // The cut backs up to the start of a UTF-8 character.
 bool printLine(std::ostream& output, size_t number, const std::string& line) {
@@ -18,7 +19,9 @@ bool printLine(std::ostream& output, size_t number, const std::string& line) {
     }
   }
 
-  output << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
+  output << number << "\t";
+  output.write(line.data(), width);
+  output << (width < line.size() ? "..." : "") << "\n";
   return width == line.size();
 }
 
@@ -71,7 +74,7 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
 
   if (succeeded && last < count) output << count << " lines\n";
 
-  seen[document.path] = record.lines;
+  seen[document.path] = std::move(record.lines);
   return succeeded;
 }
 
@@ -159,15 +162,40 @@ static std::string requiredText(const std::string& regex) {
   return best;
 }
 
-static bool matches(const Query& query, const std::string& required, const std::string& line) {
-  if (!required.empty() && line.find(required) == std::string::npos) return false;
+// Finds the matching lines in the file's whole text, jumping from one place that holds the required text to the next, so a file is split
+// into lines only if it prints. Each line is cut as splitLines would cut it, so its hash is the one a load gives.
+static void matchText(const Query& query, const std::string& required, const Document& document, Found& hits) {
+  std::string_view text = document.original;
+  size_t start = 0;
+  size_t number = 1;
 
-  return query.regex ? std::regex_search(line, query.pattern) : true;
+  while (start < text.size()) {
+    size_t hit = text.find(required, start);
+
+    if (hit == std::string_view::npos) return;
+
+    std::string_view skipped = text.substr(start, hit - start);
+    size_t lastBreak = skipped.rfind('\n');
+    size_t begin = lastBreak == std::string_view::npos ? start : start + lastBreak + 1;
+    size_t stop = std::min(text.find('\n', hit), text.size());
+    std::string_view line = text.substr(begin, stop - begin);
+    number += std::count(skipped.begin(), skipped.end(), '\n');
+
+    if (document.carriageReturns && stop < text.size()) line.remove_suffix(1);
+
+    if (!query.regex || std::regex_search(line.begin(), line.end(), query.pattern)) {
+      hits.lines.push_back(number);
+      hits.hashes.push_back(lineHash(line));
+    }
+
+    start = stop + 1;
+    number++;
+  }
 }
 
 // Lists the files of a place with their line counts. A binary file is listed but left out of found, and files past the limit are found but not printed.
 static bool runListing(const Query& query, std::ostream& output, std::vector<Found>& found) {
-  std::vector<std::string> files;
+  std::vector<PlaceFile> files;
   std::string error;
   bool succeeded = true;
   size_t listed = 0;
@@ -177,30 +205,32 @@ static bool runListing(const Query& query, std::ostream& output, std::vector<Fou
     return false;
   }
 
-  std::sort(files.begin(), files.end());
+  std::sort(files.begin(), files.end(), [](const PlaceFile& left, const PlaceFile& right) { return left.name < right.name; });
 
   if (files.empty()) output << query.place << " has no files\n";
 
-  for (const std::string& file : files) {
+  for (const auto& [file, resolved] : files) {
     Document document;
 
-    if (!loadText(file, document)) {
+    if (!loadText(file, resolved, document)) {
       output << file << ": cannot read\n";
       succeeded = false;
       continue;
     }
 
-    bool binary = document.original.find('\0') < 8000;
     bool printed = listed < printLimit;
     listed++;
 
-    if (!binary) splitLines(document);
+    if (printed && document.binary) output << "== " << file << " (binary)\n";
 
-    if (printed && binary) output << "== " << file << " (binary)\n";
+    if (document.binary) continue;
 
-    if (printed && !binary) output << "== " << file << " (" << document.lines.size() << (document.lines.size() == 1 ? " line)\n" : " lines)\n");
+    const std::string& text = document.original;
+    size_t count = std::count(text.begin(), text.end(), '\n') + (document.finalNewline ? 0 : 1);
 
-    if (!binary) found.push_back({file, {}, {}, document.path, printed});
+    if (printed) output << "== " << file << " (" << count << (count == 1 ? " line)\n" : " lines)\n");
+
+    found.push_back({file, {}, {}, document.path, printed});
   }
 
   if (listed > printLimit) output << "... " << listed - printLimit << " more files\n";
@@ -211,7 +241,7 @@ static bool runListing(const Query& query, std::ostream& output, std::vector<Fou
 static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::vector<Found>& found) {
   if (query.listing) return runListing(query, output, found);
 
-  std::vector<std::string> files;
+  std::vector<PlaceFile> files;
   std::string error;
   bool succeeded = true;
   size_t printed = 0;
@@ -224,32 +254,23 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
     return false;
   }
 
-  std::sort(files.begin(), files.end());
+  std::sort(files.begin(), files.end(), [](const PlaceFile& left, const PlaceFile& right) { return left.name < right.name; });
 
-  for (const std::string& file : files) {
+  for (const auto& [file, resolved] : files) {
     Document document;
 
-    if (!loadText(file, document)) {
+    if (!loadText(file, resolved, document)) {
       output << file << ": cannot read\n";
       succeeded = false;
       continue;
     }
 
-    // Text missing from the whole file is missing from every line, and a NUL byte early on marks a binary file. Only a file past both is split into lines.
-    if (!required.empty() && document.original.find(required) == std::string::npos) continue;
+    if (document.binary) continue;
 
-    if (document.original.find('\0') < 8000) continue;
-
-    splitLines(document);
     Found hits{file, {}, {}, document.path};
 
     try {
-      for (size_t index = 0; index < document.lines.size(); index++) {
-        if (!matches(query, required, document.lines[index])) continue;
-
-        hits.lines.push_back(index + 1);
-        hits.hashes.push_back(lineHash(document.lines[index]));
-      }
+      matchText(query, required, document, hits);
     } catch (const std::regex_error& failure) {
       output << file << ": find regex failed: " << failure.what() << "\n";
       return false;
@@ -257,12 +278,18 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
     if (hits.lines.empty()) continue;
 
-    Record record = loadRecord(&seen, document);
+    // A file past the print budget is not split, and the loop below then prints none of it and only counts its matches.
+    if (printed < printLimit) splitLines(document);
+
+    Record record;
     size_t shown = 0;
     size_t last = 0;
 
     auto print = [&](size_t number) {
-      if (last == 0) output << "== " << file << "\n";
+      if (last == 0) {
+        output << "== " << file << "\n";
+        record = loadRecord(&seen, document);
+      }
 
       if (printLine(output, number, document.lines[number - 1])) record.lines[number - 1] |= markBits;
 
@@ -288,10 +315,10 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
     if (shown < hits.lines.size()) unprintedFiles++;
 
-    if (last > 0) seen[document.path] = record.lines;
+    if (last > 0) seen[document.path] = std::move(record.lines);
 
     hits.printed = last > 0;
-    found.push_back(hits);
+    found.push_back(std::move(hits));
   }
 
   if (found.empty() && succeeded) output << "no line holds \"" << query.text << "\"\n";
