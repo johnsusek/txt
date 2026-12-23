@@ -184,7 +184,7 @@ static bool runListing(const Query& query, std::ostream& output, std::vector<Fou
   for (const std::string& file : files) {
     Document document;
 
-    if (!load(file, document)) {
+    if (!loadText(file, document)) {
       output << file << ": cannot read\n";
       succeeded = false;
       continue;
@@ -193,6 +193,8 @@ static bool runListing(const Query& query, std::ostream& output, std::vector<Fou
     bool binary = document.original.find('\0') < 8000;
     bool printed = listed < printLimit;
     listed++;
+
+    if (!binary) splitLines(document);
 
     if (printed && binary) output << "== " << file << " (binary)\n";
 
@@ -227,17 +229,18 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   for (const std::string& file : files) {
     Document document;
 
-    if (!load(file, document)) {
+    if (!loadText(file, document)) {
       output << file << ": cannot read\n";
       succeeded = false;
       continue;
     }
 
-    // Text missing from the whole file is missing from every line, and a NUL byte early on marks a binary file.
+    // Text missing from the whole file is missing from every line, and a NUL byte early on marks a binary file. Only a file past both is split into lines.
     if (!required.empty() && document.original.find(required) == std::string::npos) continue;
 
     if (document.original.find('\0') < 8000) continue;
 
+    splitLines(document);
     Found hits{file, {}, {}, document.path};
 
     try {

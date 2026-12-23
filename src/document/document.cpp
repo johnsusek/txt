@@ -7,36 +7,41 @@
 #include <filesystem>
 #include <fcntl.h>
 #include <fstream>
-#include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
 
 static bool contents(const std::string& path, std::string& text) {
-  std::ifstream input(path, std::ios::binary);
+  std::ifstream input(path, std::ios::binary | std::ios::ate);
+  std::streamoff size = input ? static_cast<std::streamoff>(input.tellg()) : -1;
 
-  if (!input) return false;
+  if (size < 0) return false;
 
-  std::stringstream buffer;
-  buffer << input.rdbuf();
-  text = buffer.str();
-  return true;
+  // One read into a string of the file's size. A file that shrank since gives the bytes it still has.
+  text.resize(size);
+  input.seekg(0);
+  input.read(text.data(), size);
+  text.resize(input.gcount());
+  return !input.bad();
 }
 
-bool load(const std::string& name, Document& document) {
+bool loadText(const std::string& name, Document& document) {
   std::error_code failure;
   std::filesystem::path resolved = std::filesystem::canonical(name, failure);
   struct stat status;
-  std::string text;
 
   if (failure || stat(resolved.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) return false;
 
-  if (!contents(resolved.string(), text)) return false;
+  if (!contents(resolved.string(), document.original)) return false;
 
   document.name = name;
   document.path = resolved.string();
   document.device = static_cast<uint64_t>(status.st_dev);
   document.inode = status.st_ino;
-  document.original = text;
+  return true;
+}
+
+void splitLines(Document& document) {
+  const std::string& text = document.original;
   document.finalNewline = text.empty() || text.back() == '\n';
   size_t position = 0;
 
@@ -51,12 +56,17 @@ bool load(const std::string& name, Document& document) {
   size_t terminated = document.lines.size() - (document.finalNewline ? 0 : 1);
   document.carriageReturns = terminated > 0 && std::all_of(document.lines.begin(), document.lines.begin() + terminated, [](const std::string& line) { return !line.empty() && line.back() == '\r'; });
 
-  if (!document.carriageReturns) return true;
+  if (!document.carriageReturns) return;
 
   for (size_t index = 0; index < terminated; index++) {
     document.lines[index].pop_back();
   }
+}
 
+bool load(const std::string& name, Document& document) {
+  if (!loadText(name, document)) return false;
+
+  splitLines(document);
   return true;
 }
 

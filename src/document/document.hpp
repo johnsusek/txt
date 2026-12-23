@@ -19,6 +19,10 @@ struct Document {
 // Fills the document from the file a path leads to, symbolic links followed.
 bool load(const std::string& name, Document& document);
 
+// The two halves of load, for a find, which drops most files on their text alone: loadText fills all but the lines, and splitLines fills those.
+bool loadText(const std::string& name, Document& document);
+void splitLines(Document& document);
+
 // Makes an empty document for a file that does not exist yet, whose folders are made when it is written. False if something is at the path.
 bool create(const std::string& name, Document& document);
 
