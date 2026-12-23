@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 168" role="img" aria-label="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463, at 2 calls per edit; mcp-text-editor 5.43 s and 530, at 2.02 calls per edit. The others take 1 call.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 168" role="img" aria-label="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463; mcp-text-editor 5.43 s and 530.">
 <style>
 text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #f0f6fc }
 .head { font-weight: 600 }
@@ -38,16 +38,4 @@ text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #f0f6fc 
 <text x="581.9" y="126" dy="0.35em">463<tspan class="delta" dx="6">+54%</tspan></text>
 <path class="other" d="M456 147h131a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131z"/>
 <text x="599" y="154" dy="0.35em">530<tspan class="delta" dx="6">+76%</tspan></text>
-<text class="head" x="700" y="13">Calls per edit<tspan class="note"> (mean)</tspan></text>
-<line class="axis" x1="700" y1="31" x2="700" y2="165"/>
-<path class="txt" d="M700 35h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
-<text x="732.8" y="42" dy="0.35em">1</text>
-<path class="other" d="M700 63h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
-<text x="732.8" y="70" dy="0.35em">1</text>
-<path class="other" d="M700 91h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
-<text x="732.8" y="98" dy="0.35em">1</text>
-<path class="other" d="M700 119h45.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-45.5z"/>
-<text x="757.5" y="126" dy="0.35em">2</text>
-<path class="other" d="M700 147h46a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-46z"/>
-<text x="758" y="154" dy="0.35em">2.02</text>
 </svg>

@@ -27,7 +27,7 @@ A fresh agent ran twice, 12 tasks holding 39 replacements, pulled from real sess
 ### By Edit
 
 50 Edit calls picked at random from real sessions were replayed through each tool. (Fable 5.2, low effort)
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463, at 2 calls per edit; mcp-text-editor 5.43 s and 530, at 2.02 calls per edit. The others take 1 call."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463; mcp-text-editor 5.43 s and 530."></picture>
 
 
 ## Requirements
