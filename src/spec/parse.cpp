@@ -6,6 +6,7 @@
 const char* usage = R"(Reads, searches and edits text files by line number. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes.
 
   @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end), then "COUNT lines" if the last line went unprinted
+  @@ read PATH [N-M] outline   print only the lines that open an indented block, at the two shallowest indentations among them, or a Markdown file's headings at its two shallowest levels
   @@ find PLACE [+N]           print each line that holds the text on the next line, numbered, under "== PATH" for its file; +N adds the N lines before and after each. With no text line, list the files in PLACE.
   @@ find/ PLACE [+N]          find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
@@ -25,6 +26,7 @@ const char* usage = R"(Reads, searches and edits text files by line number. `spe
 A read or find without `key` prints "key KEY" first. Keep that key, pass it as `key` on every later call, and never hand it to another agent, which gets its own.
 N and N-M replace, and write replaces a file, only lines read, found or written under your key; for write, in an earlier call. If anything else changed the file since, the lines from that change down have to be read again.
 A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; every line it prints whole counts as read.
+An outline leaves out a line that starts with a closing bracket or with a control word such as if, for or return. It prints 200 lines at most, cut like a find's, and those it prints whole count as read; the lines between two of them are one block, to read by its numbers.
 FIRST and LAST are optional guards: how line N and line M start, leading whitespace aside, with " ... " between the two, and an edit whose guard does not match is refused. In FIRST ... LAST, leave one side out for a blank line. N+ without a guard needs line N read under your key. Without guards an edit is taken only on lines that still have the numbers you last saw: after an edit adds or removes lines, the lines below it need their guards or a new read.
 swap needs no line numbers and no read. Its lines have to be in the file as written, indentation included, but the first may start part way through a line and the last may stop part way through one; the rest of those two lines stays.
 N~ and :~ need their old text exactly once on the line, and *~ at least once in the file. Both cut it when no new text follows.
@@ -176,9 +178,15 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
   return false;
 }
 
-// A read header is "PATH [N-M]...". The ranges come off its end, so the path before them can hold spaces.
+// A read header is "PATH [N-M]... [outline]". The word and the ranges come off its end, so the path before them can hold spaces,
+// and a file named outline can still be read, since a header that holds nothing else names the file.
 static bool parseRead(std::string rest, Query& query, std::string& error) {
   Range range;
+
+  if (rest.ends_with(" outline")) {
+    query.read.outline = true;
+    rest = trimmed(rest.substr(0, rest.size() - 8));
+  }
 
   for (size_t space = rest.rfind(' '); space != std::string::npos && parseLines(rest.substr(space + 1), range); space = rest.rfind(' ')) {
     query.read.ranges.insert(query.read.ranges.begin(), range);

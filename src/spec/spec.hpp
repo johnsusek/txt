@@ -45,9 +45,11 @@ struct FileEdits {
 
 using Range = std::pair<size_t, size_t>;
 
+// An outline read prints only the lines that outline the file, or the part of it in ranges.
 struct Read {
   std::string path;
   std::vector<Range> ranges;
+  bool outline = false;
 };
 
 // A read of one file or a find in one place, run in spec order before any edit. A listing is a find with no text, which lists the files of its place.

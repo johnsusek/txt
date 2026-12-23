@@ -9,6 +9,24 @@
 constexpr size_t printLimit = 200;
 constexpr size_t widthLimit = 300;
 
+// Prints a numbered line, cut at widthLimit. A cut line is not all the caller saw, so it stays unread. The cut backs up to the start of a UTF-8 character.
+static void printCut(size_t number, const Document& document, Record& record, std::ostream& output) {
+  const std::string& line = document.lines[number - 1];
+  size_t width = line.size();
+
+  if (width > widthLimit) {
+    width = widthLimit;
+
+    while (width > 0 && (static_cast<unsigned char>(line[width]) & 0xC0) == 0x80) {
+      width--;
+    }
+  }
+
+  output << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
+
+  if (width == line.size()) record.lines[number - 1] |= markBits;
+}
+
 static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& output) {
   Document document;
 
@@ -34,11 +52,26 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
       break;
     }
 
+    // An outline prints once every range has passed, since its two depths are picked across all of them.
+    if (read.outline) continue;
+
     for (size_t number = range.first; number <= std::min(range.second, count); number++) {
       output << number << "\t" << document.lines[number - 1] << "\n";
       record.lines[number - 1] |= markBits;
       last = std::max(last, number);
     }
+  }
+
+  if (read.outline && succeeded) {
+    std::vector<size_t> numbers = outline(document, ranges);
+
+    if (numbers.empty()) output << read.path << ": nothing to outline\n";
+
+    for (size_t index = 0; index < std::min(numbers.size(), printLimit); index++) {
+      printCut(numbers[index], document, record, output);
+    }
+
+    if (numbers.size() > printLimit) output << "... " << numbers.size() - printLimit << " more from line " << numbers[printLimit] << "\n";
   }
 
   if (succeeded && last < count) output << count << " lines\n";
@@ -219,24 +252,9 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
     size_t last = 0;
 
     auto print = [&](size_t number) {
-      const std::string& line = document.lines[number - 1];
-      size_t width = line.size();
-
-      // A cut line is not all the caller saw, so it stays unread. The cut backs up to the start of a UTF-8 character.
-      if (width > widthLimit) {
-        width = widthLimit;
-
-        while (width > 0 && (static_cast<unsigned char>(line[width]) & 0xC0) == 0x80) {
-          width--;
-        }
-      }
-
       if (last == 0) output << "== " << file << "\n";
 
-      output << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
-
-      if (width == line.size()) record.lines[number - 1] |= markBits;
-
+      printCut(number, document, record, output);
       printed++;
       last = number;
     };

@@ -258,6 +258,50 @@ check "print: open range" "$(printf '9\t  print(Point())\n10\t}')" "$report"
 report=$(run '@@ read sample.swift 11-')
 check "print: open range past the end" "sample.swift: 11 is past the last line, 10" "$report"
 
+printf '%s\n' 'import Foundation' '' 'struct Shape {' '  var sides = 0' '' '  func area() -> Double {' '    if sides > 2 {' '      return 1' '    } else {' '      return 0' '    }' '  }' '' '  var name: String { "shape" }' '}' '' 'func main()' '{' '  for side in 1...3 {' '    print(side)' '  }' '}' > shape.swift
+report=$(as "" '@@ read shape.swift outline' | tail -n +2)
+check "outline: the lines that open a block, then the count" "$(printf '3\tstruct Shape {\n6\t  func area() -> Double {\n17\tfunc main()\n22 lines')" "$report"
+
+report=$(run '@@ read shape.swift 4-12 outline')
+check "outline of a range: its own two depths" "$(printf '6\t  func area() -> Double {\n22 lines')" "$report"
+
+report=$(run '@@ read shape.swift 30- outline')
+check "outline of a range past the end" "shape.swift: 30 is past the last line, 22" "$report"
+
+report=$(run <<'EOF'
+@@ shape.swift 6
+  func area() -> Int {
+@@ 7
+    if sides > 3 {
+EOF
+)
+check "outline: printed lines count as read: status" 1 $?
+check "outline: printed lines count as read: message" "shape.swift:7 was not read" "$report"
+run $'@@ shape.swift 6\n  func area() -> Int {' > /dev/null
+check "outline: a printed line is edited by its number" "  func area() -> Int {" "$(sed -n 6p shape.swift)"
+
+printf '%s\n' '# Title' '' 'Text.' '' '## Fees' '' '```' '# not a heading' '```' '' '### Late fees' '' '#hashtag' '' '## Refunds' > guide.md
+report=$(run '@@ read guide.md outline')
+check "outline of Markdown: headings at two levels" "$(printf '1\t# Title\n5\t## Fees\n15\t## Refunds\n15 lines')" "$report"
+
+report=$(run '@@ read guide.md 2-14 outline')
+check "outline of a Markdown range" "$(printf '5\t## Fees\n11\t### Late fees\n15 lines')" "$report"
+
+printf '%s\n' 'alpha' 'beta' > flat.txt
+report=$(run '@@ read flat.txt outline')
+check "outline of a file with no blocks" "$(printf 'flat.txt: nothing to outline\n2 lines')" "$report"
+
+seq 1 250 | sed 's/.*/key&:\n  value/' > deep.yml
+report=$(run '@@ read deep.yml outline' | tail -3)
+check "outline prints 200 lines at most" "$(printf '399\tkey200:\n... 50 more from line 401\n500 lines')" "$report"
+
+printf '%s\n' 'first:' '  second' > outline
+report=$(run '@@ read outline')
+check "a file named outline is read whole" "$(printf '1\tfirst:\n2\t  second')" "$report"
+
+report=$(run '@@ read outline outline')
+check "a file named outline is outlined" "$(printf '1\tfirst:\n2 lines')" "$report"
+
 printf '%s\n' 'a' 'b' 'c' 'd' > fresh.txt
 report=$(run <<'EOF'
 @@ fresh.txt 2-3 b ... c

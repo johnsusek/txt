@@ -11,6 +11,10 @@
 // Expands a find's place into the files it names, sorted.
 bool expandPlace(const std::string& place, std::vector<std::string>& files, std::string& error);
 
+// The numbers of the lines inside ranges that outline a document: in a Markdown file its headings, and in any other the lines that open
+// an indented block and start with neither a closing bracket nor a control word. Only the two shallowest depths found there are kept.
+std::vector<size_t> outline(const Document& document, const std::vector<Range>& ranges);
+
 // Runs a spec's reads and finds in order, writing what they show to output and recording it in seen.
 // found[index] holds what the query at that index matched. Returns false if any of them failed; the rest still run.
 bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found);
