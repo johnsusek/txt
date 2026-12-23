@@ -1,7 +1,7 @@
 """Gives each task to a fresh headless Claude Code agent, once with only txt and once with only Bash, and records what each run took.
 
 Usage: run.py SNAPSHOT WORK TXT_BINARY REPEATS [TASK...]
-SNAPSHOT is a git repo holding the code the tasks are written for. If WORK holds a tasks.json, as mine.py writes, its tasks run in place of the written ones, each on the snapshot it names. Results go to WORK/results.jsonl, one line per run, and a run already there is skipped. report.py reads them."""
+SNAPSHOT is a git repo holding the code the tasks are written for. If WORK holds a tasks.json, as mine.py writes, its tasks run in place of the written ones, each on the snapshot it names. Results go to WORK/results.jsonl, one line per run, and a run already there is skipped. Each run's whole event stream goes to WORK/streams/ARM/TASK/REPEAT.jsonl. report.py reads both."""
 import json
 import os
 import shutil
@@ -57,6 +57,12 @@ def run(arm, task, repeat):
   command = ["claude", "-p", "--permission-mode", "auto", "--model", "opus", "--effort", "medium", "--strict-mcp-config", "--mcp-config", servers, "--tools", arms[arm]["tools"], "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
   started = time.time()
   finished = subprocess.run(command, input=prompt.format(line=arms[arm]["line"], task=task["prompt"]), cwd=folder, capture_output=True, text=True)
+  stream = os.path.join(work, "streams", arm, task["id"], f"{repeat}.jsonl")
+  os.makedirs(os.path.dirname(stream), exist_ok=True)
+
+  with open(stream, "w") as file:
+    file.write(finished.stdout)
+
   events = [json.loads(line) for line in finished.stdout.splitlines() if line.startswith("{")]
   final = next((event for event in events if event.get("type") == "result"), {})
   calls = [block for event in events if event.get("type") == "assistant" for block in event["message"]["content"] if block.get("type") == "tool_use"]
