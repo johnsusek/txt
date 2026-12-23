@@ -160,18 +160,6 @@ static Search search(const std::vector<std::string>& lines, const std::vector<st
   return found;
 }
 
-static void placeBlock(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors);
-
-// Tries a swap again without the blank line a spec's final line break gave it.
-static bool dropFinalBlank(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors) {
-  if (!edit.finalBlank) return false;
-
-  edit.finalBlank = false;
-  edit.body.pop_back();
-  placeBlock(path, document, edit, errors);
-  return true;
-}
-
 // Says why a swap's lines, or the lines above its @@ ..., fit no place or more than one.
 static void misfit(const std::string& path, const std::vector<std::string>& lines, const std::vector<std::string>& wanted, const Search& found, bool gap, std::vector<std::string>& errors) {
   const std::vector<std::pair<size_t, size_t>>& places = found.places;
@@ -245,15 +233,19 @@ static void misfit(const std::string& path, const std::vector<std::string>& line
 
 // Turns a swap into a replace of the one place in the file that holds its lines, whose first may start part way through a file line
 // and whose last may stop part way through one. Its lines are its guard, so it needs no read. With @@ ..., the lines above it have to be
-// in the file once, and the lines below it are taken at the nearest place after them that fits.
+// in the file once, and the lines below it are taken at the nearest place after them that fits. The blank line a spec's final line break
+// gave it is found without, so it never picks between places, and is taken too when a blank line follows the place.
 static void placeBlock(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors) {
   const std::vector<std::string>& lines = document.lines;
+  bool trailing = edit.finalBlank;
+
+  if (trailing) edit.body.pop_back();
+
+  edit.finalBlank = false;
   size_t split = edit.gap > 0 ? edit.gap : edit.body.size();
   std::vector<std::string> above(edit.body.begin(), edit.body.begin() + split);
   std::vector<std::string> below(edit.body.begin() + split, edit.body.end());
   Search top = search(lines, above, 0, true, edit.gap == 0);
-
-  if (top.places.empty() && edit.gap == 0 && dropFinalBlank(path, document, edit, errors)) return;
 
   if (top.places.size() != 1) {
     misfit(path, lines, above, top, edit.gap > 0, errors);
@@ -267,8 +259,6 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
   if (edit.gap > 0) {
     size_t from = last + 1;
     Search bottom = search(lines, below, from, false, true);
-
-    if (bottom.places.empty() && dropFinalBlank(path, document, edit, errors)) return;
 
     if (bottom.places.empty()) {
       errors.push_back(path + ": swap's lines above @@ ... are at line " + std::to_string(index + 1) + ", and nothing below fits the lines under it, the first of which is \"" + trimmed(below[0]).substr(0, 60) + "\"");
@@ -285,6 +275,8 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
 
     if (lower > from + 1) edit.notes.push_back(path + ": @@ ... took lines " + std::to_string(from + 1) + "-" + std::to_string(lower));
   }
+
+  if (trailing && after.empty() && last + 1 < lines.size() && lines[last + 1].empty()) last++;
 
   std::string before = lines[index].substr(0, column);
   std::vector<std::string> body = edit.replacement;

@@ -1436,6 +1436,16 @@ printf '%s\n' '# Title' '````' '```' '# not a heading' '```' '````' '   ## Inden
 report=$(run '@@ read fences.md outline')
 check "a Markdown outline with a fence inside a longer one" "$(printf '%s\n' $'1\t# Title' $'7\t   ## Indented' $'8\t## Real' '8 lines')" "$report"
 
+printf '%s\n' foo x foo '' y > twice.txt
+report=$(run $'@@ twice.txt swap\nfoo\n')
+check "a final line break picks no place for a swap: status" 1 $?
+check "a final line break picks no place for a swap: message" "twice.txt: swap's lines are there 2 times, first at lines 1 and 3; give more text so that only one place has it" "$report"
+check "a final line break picks no place for a swap: file" "$(printf '%s\n' foo x foo '' y)" "$(cat twice.txt)"
+
+printf '%s\n' a b end c end '' z > gap.txt
+run $'@@ gap.txt swap\na\n@@ ...\nend\n' > /dev/null
+check "a final line break under @@ ... takes the nearest end" "$(printf '%s\n' c end '' z)" "$(cat gap.txt)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
