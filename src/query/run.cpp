@@ -265,6 +265,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
       if (last == 0) output << "== " << file << "\n";
 
       if (printLine(output, number, document.lines[number - 1])) record.lines[number - 1] |= markBits;
+
       printed++;
       last = number;
     };

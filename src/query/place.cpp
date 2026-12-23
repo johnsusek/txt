@@ -6,8 +6,6 @@
 
 namespace fs = std::filesystem;
 
-static bool hasGlob(const std::string& text) { return text.find_first_of("*?[{") != std::string::npos; }
-
 // Turns a glob into a regex over a whole path: ** crosses folders, * and ? stay inside one, {a,b} picks one.
 static std::string globRegex(const std::string& glob) {
   std::string result;
@@ -110,13 +108,15 @@ bool expandPlace(const std::string& place, std::vector<std::string>& files, std:
     return true;
   }
 
-  if (!hasGlob(place)) {
+  size_t glob = place.find_first_of("*?[{");
+
+  if (glob == std::string::npos) {
     error = place + ": no such file or folder";
     return false;
   }
 
   // The folders before the first glob character are walked from; the rest of the pattern sets how deep.
-  size_t cut = place.rfind('/', place.find_first_of("*?[{"));
+  size_t cut = place.rfind('/', glob);
   std::string base = cut == std::string::npos ? "." : place.substr(0, std::max<size_t>(cut, 1));
   std::string rest = cut == std::string::npos ? place : place.substr(cut + 1);
   size_t depth = rest.find("**") != std::string::npos ? 0 : std::count(rest.begin(), rest.end(), '/') + 1;
