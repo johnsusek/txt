@@ -285,18 +285,17 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   return succeeded;
 }
 
-bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found) {
-  bool succeeded = true;
+bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found, std::vector<bool>& passed) {
   found.assign(queries.size(), {});
+  passed.assign(queries.size(), false);
 
   // A lone read prints bare numbered lines; with more than one thing to show, each file read is headed by its path.
   bool headed = queries.size() > 1;
 
   for (size_t index = 0; index < queries.size(); index++) {
     const Query& query = queries[index];
-    bool passed = query.find ? runFind(query, seen, output, found[index]) : runRead(query.read, headed, seen, output);
-    succeeded = succeeded && passed;
+    passed[index] = query.find ? runFind(query, seen, output, found[index]) : runRead(query.read, headed, seen, output);
   }
 
-  return succeeded;
+  return std::find(passed.begin(), passed.end(), false) == passed.end();
 }

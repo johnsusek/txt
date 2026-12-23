@@ -33,9 +33,10 @@ struct Found {
   bool printed = false;
 };
 
-enum class Remembered { absent, held, used };
+enum class Remembered { absent, held, used, failed };
 
 // What one key holds: what it has read, and its last find, which % with no find before it stands for until a call writes to a file the find matched.
+// A find that could not read all of its place is failed, and % refuses it.
 // find is how the reply names that find. pending holds the edits of the key's last refused call that passed, as expandFound gave them, for @@ again.
 struct Held {
   Seen seen;

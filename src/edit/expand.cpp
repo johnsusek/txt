@@ -53,6 +53,8 @@ bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::v
 
       if (earlier && earlier->state == Remembered::used) error += "; the last one was used";
 
+      if (earlier && earlier->state == Remembered::failed) error += "; the last one failed";
+
       return false;
     }
 

@@ -23,5 +23,5 @@ bool expandPlace(const std::string& place, std::vector<std::string>& files, std:
 std::vector<size_t> outline(const Document& document, const std::vector<Range>& ranges);
 
 // Runs a spec's reads and finds in order, writing what they show to output and recording it in seen.
-// found[index] holds what the query at that index matched. Returns false if any of them failed; the rest still run.
-bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found);
+// found[index] holds what the query at that index matched, and passed[index] whether it ran without failing. Returns false if any of them failed; the rest still run.
+bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found, std::vector<bool>& passed);

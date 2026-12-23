@@ -187,13 +187,10 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   }
 
   std::vector<std::vector<Found>> found;
+  std::vector<bool> passed;
+  bool queried = spec.queries.empty() || runQueries(spec.queries, holder->seen, output, found, passed);
 
-  if (!spec.queries.empty() && !runQueries(spec.queries, holder->seen, output, found)) {
-    if (!entries.empty()) output << "nothing edited, since a read or find failed\n";
-
-    return false;
-  }
-
+  // A find that failed matched less than its place holds, so it is kept as the key's last find only to refuse the next %.
   for (size_t index = 0; index < spec.queries.size(); index++) {
     const Query& query = spec.queries[index];
 
@@ -202,9 +199,15 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     holder->found = found[index];
     holder->find = "find in " + query.place;
     holder->listing = query.listing;
-    holder->state = Remembered::held;
+    holder->state = passed[index] ? Remembered::held : Remembered::failed;
 
     if (!query.listing) holder->find = std::string(query.regex ? "find/" : "find") + " \"" + query.text + "\" in " + query.place;
+  }
+
+  if (!queried) {
+    if (!entries.empty()) output << "nothing edited, since a read or find failed\n";
+
+    return false;
   }
 
   std::vector<FileEdits> files;

@@ -1318,6 +1318,23 @@ check "% 0+ past the listing's limit: status" 1 $?
 check "% 0+ past the listing's limit: message" "%: 0+ needs every file of the find printed, and 1 of 201 were not; narrow the find" "$(tail -1 <<< "$report")"
 check "% 0+ past the listing's limit: files untouched" "x" "$(cat many/1.txt)"
 
+# Root reads a file of mode 000, so this find can only fail for another user.
+if [ "$(id -u)" != 0 ]; then
+  mkdir -p partial/one partial/two
+  printf 'alpha\n' > partial/one/x.txt
+  printf 'alpha\n' > partial/two/y.txt
+  printf 'alpha\n' > partial/two/locked.txt
+  chmod 000 partial/two/locked.txt
+  run $'@@ find partial/one\nalpha' > /dev/null
+  run $'@@ find partial/two\nalpha' > /dev/null
+  check "a find over a file it cannot read: status" 1 $?
+  report=$(run $'@@ % *~\nalpha\nOMEGA')
+  check "% after a find that failed: status" 1 $?
+  check "% after a find that failed: message" "% needs a find before it, in this call or an earlier one under your key; the last one failed" "$report"
+  check "% after a find that failed: the find before it is left alone" "alpha" "$(cat partial/one/x.txt)"
+  chmod 644 partial/two/locked.txt
+fi
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
