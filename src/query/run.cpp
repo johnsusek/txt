@@ -79,24 +79,31 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
   return succeeded;
 }
 
-// The longest run of text every match of a regex must hold, so lines without it can skip std::regex, which is slow.
-// Only plain characters outside groups and classes, and not made optional by a quantifier, count; any | gives up, and so does an escape that reads on.
-static std::string requiredText(const std::string& regex) {
-  std::string best;
+// The runs of text every match of a regex holds, in the order it holds them, so lines without them all skip std::regex, which is slow
+// and on a long line can take seconds. Only plain characters outside groups and classes, and not made optional by a quantifier, count;
+// any | gives up, and so does an escape that reads on. A character of several UTF-8 bytes counts as one.
+static std::vector<std::string> requiredRuns(const std::string& regex) {
+  std::vector<std::string> runs;
   std::string run;
   int depth = 0;
 
-  if (regex.find('|') != std::string::npos) return "";
+  if (regex.find('|') != std::string::npos) return {};
 
   auto end = [&]() {
-    if (run.size() > best.size()) best = run;
+    if (!run.empty()) runs.push_back(run);
 
     run.clear();
   };
 
   for (size_t index = 0; index < regex.size(); index++) {
     char character = regex[index];
-    char next = index + 1 < regex.size() ? regex[index + 1] : '\0';
+    size_t width = 1;
+
+    while (static_cast<unsigned char>(character) >= 0xc0 && index + width < regex.size() && (regex[index + width] & 0xc0) == 0x80) {
+      width++;
+    }
+
+    char next = index + width < regex.size() ? regex[index + width] : '\0';
     bool escaped = character == '\\';
 
     if (escaped) {
@@ -106,7 +113,7 @@ static std::string requiredText(const std::string& regex) {
     }
 
     // \x41, A, \cA and \1 take in the characters after them, so only an escape that stands alone is read past.
-    if (escaped && std::isalnum(static_cast<unsigned char>(character)) && std::string("dDwWsSbBnrtfv").find(character) == std::string::npos) return "";
+    if (escaped && std::isalnum(static_cast<unsigned char>(character)) && std::string("dDwWsSbBnrtfv").find(character) == std::string::npos) return {};
 
     bool literal = escaped ? std::ispunct(static_cast<unsigned char>(character)) : std::string("\\^$.|?*+()[]{}").find(character) == std::string::npos;
 
@@ -125,12 +132,12 @@ static std::string requiredText(const std::string& regex) {
 
         index = regex.find(std::string{kind, ']'}, index + 2);
 
-        if (index == std::string::npos) return "";
+        if (index == std::string::npos) return {};
 
         index += 2;
       }
 
-      if (index >= regex.size()) return "";
+      if (index >= regex.size()) return {};
 
       continue;
     }
@@ -140,7 +147,7 @@ static std::string requiredText(const std::string& regex) {
       end();
       index = regex.find('}', index);
 
-      if (index == std::string::npos) return "";
+      if (index == std::string::npos) return {};
 
       continue;
     }
@@ -151,27 +158,40 @@ static std::string requiredText(const std::string& regex) {
 
     if (!literal || depth > 0 || next == '?' || next == '*' || next == '{') {
       end();
+      index += width - 1;
       continue;
     }
 
-    run += character;
+    run.append(regex, index, width);
+    index += width - 1;
 
     if (next == '+') end();
   }
 
   end();
-  return best;
+  return runs;
 }
 
-// Finds the matching lines in the file's whole text, jumping from one place that holds the required text to the next, so a file is split
+// Finds the matching lines in the file's whole text, jumping from one place that holds the longest required run to the next, so a file is split
 // into lines only if it prints. Each line is cut as splitLines would cut it, so its hash is the one a load gives.
-static void matchText(const Query& query, const std::string& required, const Document& document, Found& hits) {
+static void matchText(const Query& query, const std::vector<std::string>& runs, const Document& document, Found& hits) {
   std::string_view text = document.original;
+  std::string lead = runs.empty() ? "" : *std::max_element(runs.begin(), runs.end(), [](const std::string& left, const std::string& right) { return left.size() < right.size(); });
   size_t start = 0;
   size_t number = 1;
 
+  auto ordered = [&](std::string_view line) {
+    size_t from = 0;
+
+    return std::all_of(runs.begin(), runs.end(), [&](const std::string& run) {
+      size_t at = line.find(run, from);
+      from = at + run.size();
+      return at != std::string_view::npos;
+    });
+  };
+
   while (start < text.size()) {
-    size_t hit = text.find(required, start);
+    size_t hit = text.find(lead, start);
 
     if (hit == std::string_view::npos) return;
 
@@ -184,7 +204,7 @@ static void matchText(const Query& query, const std::string& required, const Doc
 
     if (document.carriageReturns && stop < text.size()) line.remove_suffix(1);
 
-    if (!query.regex || std::regex_search(widened(line), query.pattern)) {
+    if (!query.regex || (ordered(line) && std::regex_search(widened(line), query.pattern))) {
       hits.lines.push_back(number);
       hits.hashes.push_back(lineHash(line));
     }
@@ -248,7 +268,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   size_t printed = 0;
   size_t unprinted = 0;
   size_t unprintedFiles = 0;
-  std::string required = query.regex ? requiredText(query.text) : query.text;
+  std::vector<std::string> runs = query.regex ? requiredRuns(query.text) : std::vector<std::string>{query.text};
 
   if (!expandPlace(query.place, files, error)) {
     output << error << "\n";
@@ -271,7 +291,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
     Found hits{file, {}, {}, document.path};
 
     try {
-      matchText(query, required, document, hits);
+      matchText(query, runs, document, hits);
     } catch (const std::regex_error& failure) {
       output << file << ": find regex failed: " << failure.what() << "\n";
       return false;

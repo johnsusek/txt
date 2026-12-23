@@ -1456,11 +1456,22 @@ check "a regex dot takes a character of four bytes" "X!" "$(sed -n 2p accents.tx
 
 printf '%s\n' 'é' 'ab' 'caf' > dots.txt
 check "find/ dot takes a character of two bytes" "$(printf '%s\n' '== dots.txt' $'1\té')" "$(run $'@@ find/ dots.txt\n^.$')"
+check "find/ needs no character a quantifier makes optional" "$(printf '%s\n' '== dots.txt' $'3\tcaf')" "$(run $'@@ find/ dots.txt\ncafé?')"
 
 printf 'a\xff\xc3b\n' > broken.txt
 run '@@ read broken.txt' > /dev/null
 run $'@@ broken.txt *~/\n.b\n[$&]' > /dev/null
 check "a regex keeps bytes that are not UTF-8" "61ff5bc3625d0a" "$(xxd -p broken.txt)"
+
+head -c 1000000 /dev/zero | tr '\0' a > long.txt
+echo >> long.txt
+started=$SECONDS
+report=$(run $'@@ find/ long.txt\na.*b')
+check "find/ on a long line that lacks a later run: reply" 'no line holds "a.*b"' "$report"
+check "find/ on a long line that lacks a later run: quick" 1 $((SECONDS - started < 5))
+
+printf 'b%s\n' "$(head -c 20000 /dev/zero | tr '\0' a)" > backwards.txt
+check "find/ needs its runs in order" 'no line holds "a.*b"' "$(run $'@@ find/ backwards.txt\na.*b')"
 
 printf 'a\nb' > open.txt
 run '@@ read open.txt' > /dev/null
