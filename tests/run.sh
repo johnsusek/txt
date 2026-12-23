@@ -1381,6 +1381,14 @@ report=$(run $'@@ exchange.txt *~\nright\nA\n@@ *~\nght l\nB')
 check "two *~ on the same text: status" 1 $?
 check "two *~ on the same text: message" "$(printf '%s\n' 'exchange.txt:1 *~ "ght l" overlaps *~ "right"' "$(held 1 2)")" "$report"
 
+printf '%s\n' 'a' 'b' > keep.txt
+run $'@@ keep.txt swap\na\n@@ with\nA\n@@ swap\nmissing\n@@ with\nB' > /dev/null
+run $'@@ again\n@@ read nowhere.txt' > /dev/null
+check "@@ again with a read that fails: status" 1 $?
+run $'@@ again\n@@ keep.txt swap\nb\n@@ with\nB' > /dev/null
+check "held edits outlast a call that failed before its edits: status" 0 $?
+check "held edits outlast a call that failed before its edits: file" "$(printf '%s\n' 'A' 'B')" "$(cat keep.txt)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

@@ -27,6 +27,8 @@ static bool refuse(const std::vector<std::string>& errors, const std::vector<siz
 
   fail(errors, output);
 
+  if (holder) holder->pending.clear();
+
   for (FileEdits& file : files) {
     for (const Edit& edit : file.edits) {
       headers.insert(edit.header);
@@ -123,7 +125,8 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     }
   }
 
-  // Held edits go first, and the call's own headers are numbered on from the last of theirs. A call with edits of its own drops what was held.
+  // Held edits go first, and the call's own headers are numbered on from the last of theirs. A call with edits of its own drops what was held,
+  // but only once its edits are checked or made: one that fails before then, on a read or a lock, leaves them held.
   std::vector<FileEdits> entries;
   size_t raise = 0;
 
@@ -146,8 +149,6 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
     entries.push_back(file);
   }
-
-  if (holder && !entries.empty()) holder->pending.clear();
 
   bool writes = std::any_of(entries.begin(), entries.end(), [](const FileEdits& file) { return file.write; });
   Seen earlier;
@@ -281,6 +282,8 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   error = commit(documents);
 
   if (!error.empty()) return fail({error}, output);
+
+  if (holder && !entries.empty()) holder->pending.clear();
 
   size_t budget = printLimit;
   size_t hidden = 0;
