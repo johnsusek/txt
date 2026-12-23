@@ -1159,6 +1159,7 @@ version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.mod
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
 check "discover" '["probe","complete",["2026-07-28"],{},"txt"]' "$(jq -c '[.id, .result.resultType, .result.supportedVersions, .result.capabilities.tools, .result._meta["io.modelcontextprotocol/serverInfo"].name]' <<< "$reply")"
+check "discover sends instructions" "true" "$(jq -r '.result.instructions | startswith("txt reads")' <<< "$reply")"
 
 send '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{'"$version"'}}'
 check "tools/list from a request that names its version" '["txt",["spec"],"complete",3600000,"public"]' "$(jq -c '[.result.tools[0].name, .result.tools[0].inputSchema.required, .result.resultType, .result.ttlMs, .result.cacheScope]' <<< "$reply")"
@@ -1171,6 +1172,7 @@ check "a version it does not speak" '[4,-32022,["2026-07-28"],"1900-01-01"]' "$(
 
 send '{"jsonrpc":"2.0","id":5,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tests","version":"1"}}}'
 check "initialize keeps a version it speaks" '["2025-06-18",{},"txt"]' "$(jq -c '[.result.protocolVersion, .result.capabilities.tools, .result.serverInfo.name]' <<< "$reply")"
+check "initialize sends instructions" "true" "$(jq -r '.result.instructions | startswith("txt reads")' <<< "$reply")"
 
 send '{"jsonrpc":"2.0","id":6,"method":"initialize","params":{"protocolVersion":"1900-01-01","capabilities":{},"clientInfo":{"name":"tests","version":"1"}}}'
 check "initialize offers its newest handshake version for one it does not speak" "2025-11-25" "$(jq -r '.result.protocolVersion' <<< "$reply")"

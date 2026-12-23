@@ -72,5 +72,8 @@ struct Spec {
 // How to write a spec, given to clients as the tool's description.
 extern const char* usage;
 
+// When to reach for the tool, which a client shows its model before any tool description is loaded.
+extern const char* instructions;
+
 std::string trimmed(const std::string& text);
 bool readSpec(std::istream& input, Spec& spec, std::string& error);

@@ -3,24 +3,58 @@
 #include <algorithm>
 #include <istream>
 
-const char* usage = R"(Reads, searches and edits text files by line number. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes.
+const char* instructions = R"(txt reads, searches and edits text files through one tool. Use it where you would otherwise write a sed, perl, awk or Python script, or make several edit calls in a row: one txt call holds any number of edits in any number of files, and nothing is written unless every one of them fits. To replace text you can quote, send `@@ PATH swap`, the old lines, `@@ with` and the new lines; that takes no read and no line numbers first. To see what a long file holds before reading part of it, send `@@ read PATH outline`.)";
 
+const char* usage = R"(Reads, searches and edits text files. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes. One call takes any number of headers, for any number of files.
+
+Pick the header by the job:
+  Replace or delete text you can quote, wherever in its lines it starts and stops: @@ PATH swap, the text, then @@ with and the new text. Send it with no read or find first.
+  Add lines at the end or the top of a file: @@ PATH $+ or @@ PATH 0+. No read first.
+  Change the same text in many files: @@ find PLACE with the text, then @@ % *~ with the old and the new text, in the same call or the next.
+  Change lines a read or find printed: @@ PATH N-M, N or N+, by their numbers.
+  Find a file by its name: @@ find **/NAME, with no text line.
+  See what a long file holds before reading part of it: @@ read PATH outline.
+
+One call with four edits in two files. A swap with no PATH keeps the file of the header before. The second swap's text stops part way through its line, `func main() {`, and the rest of that line stays. The third has no @@ with, so its line is deleted:
+
+@@ src/point.swift swap
+  var x = 0
+  var y = 0
+@@ with
+  var x = 0.0
+  var y = 0.0
+@@ swap
+func main(
+@@ with
+/// Prints the origin.
+func main(
+@@ swap
+func origin() -> Point { Point() }
+@@ src/use.swift $+
+func origin() -> Point { Point() }
+
+A spec stops at the last character of its last line, as that one does after `Point() }`. Put no line break there: a line break at the end of a spec adds one more line, a blank one, to its last edit or swap.
+A call makes every one of its edits or none, and a reply that is not an error means they were made as written, so do not read or find afterwards to check.
+
+Every header:
   @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end), then "COUNT lines" if the last line went unprinted
   @@ read PATH [N-M] outline   print only the lines that open an indented block, at the two shallowest indentations among them, or a Markdown file's headings at its two shallowest levels
   @@ find PLACE [+N]           print each line that holds the text on the next line, numbered, under "== PATH" for its file; +N adds the N lines before and after each. With no text line, list the files in PLACE.
   @@ find/ PLACE [+N]          find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
-  @@ PATH N-M [FIRST ... LAST] replace lines N to M with the lines that follow
-  @@ PATH N [FIRST]            replace line N
-  @@ PATH N+ [FIRST]           insert the lines that follow after line N (0+ for the top, $+ for the end)
   @@ PATH swap                 find the lines that follow, which sit in the file as one block exactly once,
   @@ with                      and put the lines under this header in their place; without it they are deleted
-  @@ PATH N~                   on line N, swap the text on the next line for the text on the line after it
+  @@ PATH N-M [FIRST ... LAST] replace lines N to M with the lines that follow
+  @@ PATH N [FIRST]            replace line N
+  @@ PATH N+ [FIRST]           insert the lines that follow after line N, which stays and is not written again
+  @@ PATH 0+                   insert them at the top of the file, read or not
+  @@ PATH $+                   insert them at the end of the file, read or not
+  @@ PATH N~                   on line N, swap the text on the next line for the text on the line after it, with no @@ with between the two
   @@ PATH *~                   the same swap wherever the text is in the file
   @@ % *~                      *~ in every file the find before it matched
   @@ % :~                      N~ on every line the find before it matched
   @@ % 0+, @@ % $+             0+ or $+ in every file the find before it matched or listed
-  @@ N-M                       the same file as the header before
+  @@ swap, @@ N-M, @@ $+       any edit header with no PATH: the same file as the header before
   A / after ~ (N~/, *~/, :~/) reads the old text as a regex. % with no find before it in the spec stands for your last find, until one of its files is edited.
 
 A read or find without `key` prints "key KEY" first. Keep that key, pass it as `key` on every later call, and never hand it to another agent, which gets its own.
@@ -28,10 +62,10 @@ N and N-M replace, and write replaces a file, only lines read, found or written 
 A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; every line it prints whole counts as read.
 An outline leaves out a line that starts with a closing bracket or with a control word such as if, for or return. It prints 200 lines at most, cut like a find's, and those it prints whole count as read; the lines between two of them are one block, to read by its numbers.
 FIRST and LAST are optional guards: how line N and line M start, leading whitespace aside, with " ... " between the two, and an edit whose guard does not match is refused. In FIRST ... LAST, leave one side out for a blank line. N+ without a guard needs line N read under your key. Without guards an edit is taken only on lines that still have the numbers you last saw: after an edit adds or removes lines, the lines below it need their guards or a new read.
-swap needs no line numbers and no read. Its lines have to be in the file as written, indentation included, but the first may start part way through a line and the last may stop part way through one; the rest of those two lines stays.
+swap needs no line numbers and no read. Its lines have to be in the file as written, indentation included, but the first may start part way through a line and the last may stop part way through one; the rest of those two lines stays. Do not find or read first to check: a swap whose lines are not there exactly once changes nothing, and the reply says where the match broke off or where the lines are twice.
 N~ and :~ need their old text exactly once on the line, and *~ at least once in the file. Both cut it when no new text follows.
 A regex is ECMAScript and matches within one line; $1 in the new text is its first group and $$ a dollar sign.
-No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@. The spec ends at its last character: a line break there is followed by one more line, a blank one, which an edit or swap takes as text.
+No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@.
 Reads and finds print in spec order and see the files as they were before the call; line numbers are those too. Edits and writes come after them, and nothing is written, in any file, unless every check passes.
 Success prints only what *~ changed and how far lines moved: "PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down. A call with nothing else to print says "ok".
 A relative PATH starts at the folder the server was started in. A PATH or PLACE can hold spaces, written as they are, and each header takes one.)";

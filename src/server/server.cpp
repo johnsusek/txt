@@ -22,7 +22,7 @@ static const json tool = {
   {"inputSchema", {
     {"type", "object"},
     {"properties", {
-      {"spec", {{"type", "string"}, {"description", "One or more @@ headers, each with the lines it takes under it."}}},
+      {"spec", {{"type", "string"}, {"description", "One or more @@ headers, each with the lines it takes under it, and no line break after the last line."}}},
       {"key", {{"type", "string"}, {"description", "The key an earlier read or find printed."}}}
     }},
     {"required", json::array({"spec"})}
@@ -89,9 +89,9 @@ static json answer(const json& request, Keys& keys) {
   if (method == "initialize") {
     std::string requested = text(params, "protocolVersion");
     bool known = std::find(legacy.begin(), legacy.end(), requested) != legacy.end();
-    result = {{"protocolVersion", known ? requested : legacy[0]}, {"capabilities", capabilities}, {"serverInfo", serverInfo}};
+    result = {{"protocolVersion", known ? requested : legacy[0]}, {"capabilities", capabilities}, {"serverInfo", serverInfo}, {"instructions", instructions}};
   } else if (method == "server/discover") {
-    result = {{"supportedVersions", json::array({modern})}, {"capabilities", capabilities}};
+    result = {{"supportedVersions", json::array({modern})}, {"capabilities", capabilities}, {"instructions", instructions}};
   } else if (method == "tools/list") {
     result = {{"tools", json::array({tool})}};
   } else if (method == "tools/call" && text(params, "name") == "txt") {
