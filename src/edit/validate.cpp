@@ -303,9 +303,8 @@ static void checkEdit(const std::string& path, const Document& document, const R
 
   if (edit.kind == Kind::swapAll) return;
 
-  // An append goes after the last line, wherever that is now, so it needs no guard and no read.
+  // An append goes after the last line, wherever that is now, so it needs no guard and no read. It stays an append, which sorts after any other insertion there.
   if (edit.kind == Kind::append) {
-    edit.kind = Kind::insert;
     edit.start = count + 1;
     edit.end = count;
     return;
@@ -381,9 +380,13 @@ void validate(FileEdits& file, const Document& document, const Record& record, s
     if (errors.size() > before) refused.push_back(edit.header);
   }
 
-  // *~ has no lines of its own and sorts first, in the order given. An insertion sorts ahead of a replacement that starts on the line after it.
+  // *~ has no lines of its own and sorts first, in the order given. An insertion sorts ahead of a replacement that starts on the line after it, and $+ after N+ of the last line.
   std::stable_sort(file.edits.begin(), file.edits.end(), [](const Edit& left, const Edit& right) {
-    return left.start != right.start ? left.start < right.start : left.end < right.end;
+    if (left.start != right.start) return left.start < right.start;
+
+    if (left.end != right.end) return left.end < right.end;
+
+    return left.kind != Kind::append && right.kind == Kind::append;
   });
 
   for (size_t index = 1; index < file.edits.size(); index++) {

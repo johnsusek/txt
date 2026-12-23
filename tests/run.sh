@@ -1470,6 +1470,11 @@ printf 'a' > open.txt
 run $'@@ open.txt $+\n' > /dev/null
 check "a blank line added to a file with no final line break" "610a0a" "$(xxd -p open.txt)"
 
+printf '%s\n' one two > ends.txt
+run '@@ read ends.txt' > /dev/null
+run $'@@ ends.txt $+\nEND\n@@ 2+ two\nMID' > /dev/null
+check "\$+ goes after N+ of the last line" "$(printf '%s\n' one two MID END)" "$(cat ends.txt)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
