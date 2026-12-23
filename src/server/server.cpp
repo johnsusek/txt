@@ -1,3 +1,4 @@
+#include "platform/platform.hpp"
 #include "run/run.hpp"
 #include "spec/spec.hpp"
 
@@ -120,6 +121,7 @@ static json answer(const json& request, Keys& keys) {
 int main() {
   Keys keys;
   std::string line;
+  raiseFileLimit();
 
   while (std::getline(std::cin, line)) {
     if (trimmed(line).empty()) continue;

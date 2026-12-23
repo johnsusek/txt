@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/xattr.h>
 #include <unistd.h>
@@ -48,4 +49,13 @@ bool renameOver(const std::string& from, const std::string& to, bool exclusive) 
 
 void removeTemporary(const std::string& path) {
   unlink(path.c_str());
+}
+
+void raiseFileLimit() {
+  struct rlimit limit;
+
+  if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
+
+  limit.rlim_cur = limit.rlim_max;
+  setrlimit(RLIMIT_NOFILE, &limit);
 }

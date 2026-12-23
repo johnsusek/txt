@@ -1389,6 +1389,18 @@ run $'@@ again\n@@ keep.txt swap\nb\n@@ with\nB' > /dev/null
 check "held edits outlast a call that failed before its edits: status" 0 $?
 check "held edits outlast a call that failed before its edits: file" "$(printf '%s\n' 'A' 'B')" "$(cat keep.txt)"
 
+# A server whose soft limit on open files is under the count of folders it locks has to lift it.
+mkdir -p wide
+
+for number in $(seq 1 120); do
+  mkdir "wide/$number"
+  printf 'alpha\n' > "wide/$number/file.txt"
+done
+
+call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "txt", arguments: {spec: $spec}}}')
+check "an edit in more folders than the soft limit on open files" false "$( (ulimit -S -n 64; "$tool" <<< "$call") | jq '.result.isError')"
+check "an edit in more folders than the soft limit on open files: file" "omega" "$(cat wide/120/file.txt)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
