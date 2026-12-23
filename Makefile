@@ -1,16 +1,21 @@
-sources := $(wildcard src/*/*.cpp)
-objects := $(sources:src/%.cpp=build/%.o)
+os := $(shell uname -s | tr A-Z a-z)
+out ?= build
+sources := $(wildcard src/*/*.cpp) $(wildcard src/platform/$(os)/*.cpp)
+objects := $(sources:src/%.cpp=$(out)/%.o)
 
-build/txt: $(objects)
-	clang++ -o $@ $(objects)
+# libc++ on every platform, since its std::regex gives up on runaway patterns where libstdc++ runs forever.
+stdlib := -stdlib=libc++
 
-build/%.o: src/%.cpp
+$(out)/txt: $(objects)
+	clang++ $(stdlib) $(flags) $(LDFLAGS) -o $@ $(objects)
+
+$(out)/%.o: src/%.cpp
 	mkdir -p $(dir $@)
-	clang++ -std=c++20 -O2 -Wall -Wextra -Isrc -isystem vendor -MMD -c -o $@ $<
+	clang++ $(stdlib) $(flags) -std=c++20 -O2 -Wall -Wextra -Isrc -isystem vendor -MMD -c -o $@ $<
 
 -include $(objects:.o=.d)
 
-test: build/txt
-	bash tests/run.sh
+test: $(out)/txt
+	TXT=$(abspath $(out)/txt) bash tests/run.sh
 
 .PHONY: test

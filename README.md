@@ -32,9 +32,10 @@ Spend less time and less tokens on the most common tasks your agents perform.
 
 ## Requirements
 
-- macOS and `clang++` with C++20 to build.
+- macOS 11 or later, or Linux on x86_64 or arm64.
+- `clang++` with C++20 and libc++ to build (on Linux, your distribution's `libc++-dev`).
 - An MCP client that starts servers over stdio. Both the 2026-07-28 protocol and the older `initialize` handshake (2024-11-05 to 2025-11-25) are answered.
-- `jq` to run the tests.
+- `jq` to run the tests. On Linux they also need `attr` and passwordless `sudo` for `chattr`.
 
 ## Build
 

@@ -1,13 +1,12 @@
 #include "document/document.hpp"
+#include "platform/platform.hpp"
 
 #include <algorithm>
 #include <cerrno>
-#include <copyfile.h>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
-#include <sys/acl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -108,7 +107,7 @@ static bool writeBeside(const std::string& path, const std::string& text, const 
 
   if (stat(path.c_str(), &status) != 0) return false;
 
-  if (copyfile(path.c_str(), temporary.c_str(), nullptr, COPYFILE_XATTR | COPYFILE_ACL) != 0) return false;
+  if (!copyMetadata(path, temporary)) return false;
 
   return chmod(temporary.c_str(), status.st_mode & 07777) == 0;
 }
@@ -146,7 +145,7 @@ std::string commit(const std::vector<Document>& documents) {
     error = document.name + ": changed during the call, so nothing was written; read it again";
   }
 
-  // A file made by this call must still be missing, and RENAME_EXCL checks that in the same step as the rename.
+  // A file made by this call must still be missing, and an exclusive rename checks that in the same step.
   if (error.empty()) {
     for (; replaced < documents.size(); replaced++) {
       const Document& document = documents[replaced];
@@ -154,7 +153,7 @@ std::string commit(const std::vector<Document>& documents) {
 
       if (linked[replaced] && writeText(document.path, rendered(document))) continue;
 
-      if (!linked[replaced] && renamex_np(temporary.c_str(), document.path.c_str(), document.created ? RENAME_EXCL : 0) == 0) continue;
+      if (!linked[replaced] && renameOver(temporary, document.path, document.created)) continue;
 
       error = document.name + (document.created && errno == EEXIST ? ": made by something else during the call" : ": cannot replace");
 
@@ -182,15 +181,7 @@ std::string commit(const std::vector<Document>& documents) {
   }
 
   for (const Document& document : documents) {
-    std::string temporary = document.path + suffix;
-
-    if (unlink(temporary.c_str()) == 0 || errno == ENOENT) continue;
-
-    // An ACL copied from the original can forbid deleting the copy, so it comes off first.
-    acl_t none = acl_init(0);
-    acl_set_file(temporary.c_str(), ACL_TYPE_EXTENDED, none);
-    acl_free(none);
-    unlink(temporary.c_str());
+    removeTemporary(document.path + suffix);
   }
 
   return error;

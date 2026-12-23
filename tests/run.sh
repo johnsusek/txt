@@ -1,11 +1,33 @@
 #!/bin/bash
 # Starts one txt server, sends it specs over small fixtures and compares the files and replies it leaves.
 set -u
-tool="$(cd "$(dirname "$0")/.." && pwd)/build/txt"
+tool="${TXT:-$(cd "$(dirname "$0")/.." && pwd)/build/txt}"
 work="$(mktemp -d)"
 pipes="$(mktemp -d)"
 failures=0
 cd "$work" || exit 2
+
+# File flags, ACLs, extended attributes and stat differ between macOS and Linux, where chattr needs root.
+if [ "$(uname)" = Darwin ]; then
+  freeze() { chflags uchg "$1"; }
+  thaw() { chflags nouchg "$1"; }
+  refuse_replace() { chmod +a "everyone deny delete" "$1"; }
+  allow_replace() { chmod -N "$1"; }
+  mode() { stat -f %Lp "$1"; }
+  links() { stat -f %l "$1"; }
+  set_note() { xattr -w user.note "$2" "$1"; }
+  note() { xattr -p user.note "$1"; }
+else
+  root=$([ "$(id -u)" = 0 ] || echo sudo)
+  freeze() { $root chattr +i "$1"; }
+  thaw() { $root chattr -i "$1"; }
+  refuse_replace() { $root chattr +a "$1"; }
+  allow_replace() { $root chattr -a "$1"; }
+  mode() { stat -c %a "$1"; }
+  links() { stat -c %h "$1"; }
+  set_note() { setfattr -n user.note -v "$2" "$1"; }
+  note() { getfattr --only-values -n user.note "$1"; }
+fi
 
 # One server answers the whole run, since it keeps every key's record of read lines in memory.
 mkfifo "$pipes/requests" "$pipes/replies"
@@ -481,7 +503,7 @@ check "unwritable second file: message" "sample.swift: cannot write" "$report"
 check "unwritable second file: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
 chmod 644 sample.swift
 
-chflags uchg sample.swift
+freeze sample.swift
 report=$(run <<'EOF'
 @@ one.swift 1 import
 import AppKit
@@ -492,12 +514,12 @@ EOF
 check "locked second file: status" 1 $?
 check "locked second file: message" "sample.swift: cannot write" "$report"
 check "locked second file: first file untouched" "$(cat untouched.swift)" "$(cat one.swift)"
-chflags nouchg sample.swift
+thaw sample.swift
 check "no temporary files left" "" "$(ls | grep '\.txt-')"
 
-# This ACL lets the copy be written and refuses the rename over the original. The copy carries the same ACL.
+# A deny-delete ACL (macOS) or the append-only flag (Linux) lets the copy be written and refuses the rename over the original. On macOS the copy carries the same ACL.
 fixture kept.swift
-chmod +a "everyone deny delete" kept.swift
+refuse_replace kept.swift
 report=$(run <<'EOF'
 @@ one.swift 1 import
 import AppKit
@@ -509,20 +531,20 @@ check "refused rename: status" 1 $?
 check "refused rename: message" "kept.swift: cannot replace" "$report"
 check "refused rename: first file put back" "$(cat untouched.swift)" "$(cat one.swift)"
 check "refused rename: no temporary files left" "" "$(ls | grep '\.txt-')"
-chmod -N kept.swift
+allow_replace kept.swift
 
 fixture real.swift
 ln -s real.swift link.swift
 chmod 755 real.swift
-xattr -w user.note kept real.swift
+set_note real.swift kept
 run > /dev/null <<'EOF'
 @@ link.swift 1 import
 import AppKit
 EOF
 check "symlink: still a link" "real.swift" "$(readlink link.swift)"
 check "symlink: target edited" "import AppKit" "$(head -1 real.swift)"
-check "mode kept" "755" "$(stat -f %Lp real.swift)"
-check "extended attribute kept" "kept" "$(xattr -p user.note real.swift)"
+check "mode kept" "755" "$(mode real.swift)"
+check "extended attribute kept" "kept" "$(note real.swift)"
 
 report=$(run <<'EOF'
 @@ real.swift 2
@@ -544,7 +566,7 @@ EOF
 )
 check "one file under two hard links: status" 1 $?
 check "one file under two hard links: message" "$(printf '%s\n' 'hard.swift names the same file as real.swift' "$(held 1 2)")" "$report"
-check "one file under two hard links: still one file" "2" "$(stat -f %l real.swift)"
+check "one file under two hard links: still one file" "2" "$(links real.swift)"
 
 run '@@ read hard.swift 1' > /dev/null
 run > /dev/null <<'EOF'
@@ -552,7 +574,7 @@ run > /dev/null <<'EOF'
 import SwiftUI
 EOF
 check "edit under one hard link: the other name shows it" "import SwiftUI" "$(head -1 real.swift)"
-check "edit under one hard link: still one file" "2" "$(stat -f %l real.swift)"
+check "edit under one hard link: still one file" "2" "$(links real.swift)"
 check "edit under one hard link: no temporary files left" "" "$(ls | grep '\.txt-')"
 
 printf '%s\n' 'one' 'two' 'three' > shared.txt
