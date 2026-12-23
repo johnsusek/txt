@@ -1446,6 +1446,22 @@ printf '%s\n' a b end c end '' z > gap.txt
 run $'@@ gap.txt swap\na\n@@ ...\nend\n' > /dev/null
 check "a final line break under @@ ... takes the nearest end" "$(printf '%s\n' c end '' z)" "$(cat gap.txt)"
 
+printf '%s\n' 'café' '😀!' 'é' 'caf' > accents.txt
+run '@@ read accents.txt' > /dev/null
+report=$(run $'@@ accents.txt *~/\n[é]\ne')
+check "a regex set holds a character of two bytes: report" "accents.txt: 2 swapped" "$(head -1 <<< "$report")"
+check "a regex set holds a character of two bytes: file" "$(printf '%s\n' cafe '😀!' e caf)" "$(cat accents.txt)"
+run $'@@ accents.txt 2~/\n^.\nX' > /dev/null
+check "a regex dot takes a character of four bytes" "X!" "$(sed -n 2p accents.txt)"
+
+printf '%s\n' 'é' 'ab' 'caf' > dots.txt
+check "find/ dot takes a character of two bytes" "$(printf '%s\n' '== dots.txt' $'1\té')" "$(run $'@@ find/ dots.txt\n^.$')"
+
+printf 'a\xff\xc3b\n' > broken.txt
+run '@@ read broken.txt' > /dev/null
+run $'@@ broken.txt *~/\n.b\n[$&]' > /dev/null
+check "a regex keeps bytes that are not UTF-8" "61ff5bc3625d0a" "$(xxd -p broken.txt)"
+
 printf 'a\nb' > open.txt
 run '@@ read open.txt' > /dev/null
 run '@@ open.txt 2 b' > /dev/null

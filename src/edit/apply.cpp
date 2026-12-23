@@ -1,5 +1,6 @@
 #include "edit/edit.hpp"
 #include "seen/seen.hpp"
+#include "text/utf8.hpp"
 
 #include <algorithm>
 
@@ -8,9 +9,16 @@ std::vector<Hit> swapHits(const Edit& edit, const std::string& line) {
   std::vector<Hit> hits;
   const std::string& replacement = edit.body.size() > 1 ? edit.body[1] : none;
 
+  // A regex runs over code points, and its hits are put back in bytes.
   if (edit.regex) {
-    for (std::sregex_iterator match(line.begin(), line.end(), edit.pattern), last; match != last; ++match) {
-      hits.push_back({static_cast<size_t>(match->position()), static_cast<size_t>(match->length()), match->format(replacement)});
+    std::vector<size_t> offsets;
+    std::wstring wide = widened(line, &offsets);
+    std::wstring format = widened(replacement);
+
+    for (std::wsregex_iterator match(wide.begin(), wide.end(), edit.pattern), last; match != last; ++match) {
+      size_t start = offsets[match->position()];
+      size_t stop = offsets[match->position() + match->length()];
+      hits.push_back({start, stop - start, narrowed(match->format(format))});
     }
 
     return hits;

@@ -1,4 +1,5 @@
 #include "spec/spec.hpp"
+#include "text/utf8.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -104,11 +105,11 @@ static bool parseLines(const std::string& token, Range& range) {
 
 // A swap's regex may not match empty text, which it would put its new text beside on every line; a find's may, since it replaces nothing.
 // The search can throw too: a regex that takes too many steps is only found out when it runs.
-static bool compile(const std::string& text, bool swaps, std::regex& pattern, std::string& error) {
+static bool compile(const std::string& text, bool swaps, std::wregex& pattern, std::string& error) {
   try {
-    pattern = std::regex(text);
+    pattern = std::wregex(widened(text));
 
-    if (swaps && std::regex_search(std::string(), pattern)) error = "regex matches empty text";
+    if (swaps && std::regex_search(std::wstring(), pattern)) error = "regex matches empty text";
   } catch (const std::regex_error& failure) {
     error = std::string("has a bad regex: ") + failure.what();
   }

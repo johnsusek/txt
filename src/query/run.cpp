@@ -1,6 +1,7 @@
 #include "document/document.hpp"
 #include "query/query.hpp"
 #include "seen/seen.hpp"
+#include "text/utf8.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -183,7 +184,7 @@ static void matchText(const Query& query, const std::string& required, const Doc
 
     if (document.carriageReturns && stop < text.size()) line.remove_suffix(1);
 
-    if (!query.regex || std::regex_search(line.begin(), line.end(), query.pattern)) {
+    if (!query.regex || std::regex_search(widened(line), query.pattern)) {
       hits.lines.push_back(number);
       hits.hashes.push_back(lineHash(line));
     }

@@ -27,7 +27,7 @@ struct Edit {
   std::string lastGuard;
   std::vector<std::string> body;
   std::vector<std::string> replacement;
-  std::regex pattern;
+  std::wregex pattern;
   bool byText = false;
   bool keepsBefore = false;
   bool keepsAfter = false;
@@ -67,7 +67,7 @@ struct Query {
   std::string place;
   std::string text;
   bool regex = false;
-  std::regex pattern;
+  std::wregex pattern;
   size_t context = 0;
 };
 
