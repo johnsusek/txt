@@ -20,22 +20,34 @@ static bool worded(const std::string& line) {
   return std::any_of(line.begin(), line.end(), [](unsigned char character) { return std::isalnum(character) || character >= 0x80; });
 }
 
-// A Markdown file's headings outside its fenced code, each as deep as it has # signs.
+// A Markdown file's headings outside its fenced code, each as deep as it has # signs. A fence is three or more backticks or tildes,
+// and only a line of at least as many of the same, with nothing after them, closes it. A heading is indented by three spaces at most.
 static std::vector<Entry> headings(const Document& document) {
   std::vector<Entry> entries;
-  bool fenced = false;
+  char fence = '\0';
+  size_t fenceLength = 0;
 
   for (size_t index = 0; index < document.lines.size(); index++) {
     const std::string& line = document.lines[index];
     size_t start = indentation(line);
+    char mark = start < line.size() ? line[start] : '\0';
+    size_t run = std::min(line.find_first_not_of(mark, start), line.size()) - start;
 
-    if (line.compare(start, 3, "```") == 0 || line.compare(start, 3, "~~~") == 0) fenced = !fenced;
+    if (fence == '\0' && (mark == '`' || mark == '~') && run >= 3) {
+      fence = mark;
+      fenceLength = run;
+      continue;
+    }
 
-    size_t signs = line.find_first_not_of('#');
+    if (fence != '\0') {
+      if (mark == fence && run >= fenceLength && trimmed(line.substr(start + run)).empty()) fence = '\0';
 
-    if (fenced || signs == 0 || signs == std::string::npos || signs > 6 || line[signs] != ' ') continue;
+      continue;
+    }
 
-    entries.push_back({index + 1, signs});
+    if (mark != '#' || run > 6 || start > 3 || line.find('\t') < start || start + run == line.size() || line[start + run] != ' ') continue;
+
+    entries.push_back({index + 1, run});
   }
 
   return entries;

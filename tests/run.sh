@@ -1425,6 +1425,10 @@ check "% :~ that fits no line stops after ten: status" 1 $?
 check "% :~ that fits no line stops after ten: lines" 12 "$(wc -l <<< "$report" | tr -d ' ')"
 check "% :~ that fits no line stops after ten: message" "%: :~ fits none of those 10 lines, and its other lines were not checked" "$(tail -1 <<< "$report")"
 
+printf '%s\n' '# Title' '````' '```' '# not a heading' '```' '````' '   ## Indented' '## Real' > fences.md
+report=$(run '@@ read fences.md outline')
+check "a Markdown outline with a fence inside a longer one" "$(printf '%s\n' $'1\t# Title' $'7\t   ## Indented' $'8\t## Real' '8 lines')" "$report"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
