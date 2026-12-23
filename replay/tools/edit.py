@@ -1,8 +1,7 @@
-"""The Claude Code Edit tool's calls for a live session: a short Read of each file, which Edit asks for, then an Edit per edit."""
+"""The Claude Code Edit tool's calls for a live session: a short Read of the file, which Edit asks for, then the Edit."""
 
 
 def live(items):
-  setup = [{"tool": "Read", "arguments": {"file_path": path, "limit": 3}} for _, _, path in items]
   timed = {}
 
   for index, edit, path in items:
@@ -11,6 +10,6 @@ def live(items):
     if edit["replaceAll"]:
       arguments["replace_all"] = True
 
-    timed[index] = [{"tool": "Edit", "arguments": arguments}]
+    timed[index] = [{"tool": "Read", "arguments": {"file_path": path, "limit": 3}}, {"tool": "Edit", "arguments": arguments}]
 
-  return setup, timed
+  return timed

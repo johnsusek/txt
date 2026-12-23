@@ -19,7 +19,7 @@ def stamp(record):
 
 
 def calls_in(transcript, root):
-  """Every tool call of a session in order: the edit it belongs to (None for setup), its two times, its output tokens and how it was permitted."""
+  """Every tool call of a session in order: the edit it belongs to (None for a call that names no edit's file, such as ToolSearch), its two times, its output tokens and how it was permitted."""
   calls = {}
   order = []
   tokens = {}
@@ -49,8 +49,7 @@ def calls_in(transcript, root):
       if block.get("type") == "tool_use" and block["id"] not in calls:
         text = json.dumps(block["input"])
         found = re.search(re.escape(root) + r"/(\d+)/", text)
-        setup = block["name"] in ("Read", "ToolSearch") or block["input"].get("spec", "").startswith("@@ read")
-        calls[block["id"]] = {"edit": None if setup or not found else int(found.group(1)), "written": stamp(record), "message": message.get("id"), "after": previous}
+        calls[block["id"]] = {"edit": int(found.group(1)) if found else None, "written": stamp(record), "message": message.get("id"), "after": previous}
         order.append(block["id"])
 
       if block.get("type") == "tool_result" and block["tool_use_id"] in calls and "result" not in calls[block["tool_use_id"]]:

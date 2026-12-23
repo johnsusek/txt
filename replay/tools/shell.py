@@ -84,7 +84,7 @@ def python(edit, path):
 
 def live(items, command):
   """The Bash calls for a live session, one per edit."""
-  return [], {index: [{"tool": "Bash", "arguments": {"command": command(edit, path)}}] for index, edit, path in items}
+  return {index: [{"tool": "Bash", "arguments": {"command": command(edit, path)}}] for index, edit, path in items}
 
 
 def run(command, prefix):

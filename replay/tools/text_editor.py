@@ -80,4 +80,4 @@ def live(items, server):
 
     timed[index] = steps
 
-  return [], timed
+  return timed
