@@ -12,6 +12,8 @@ enum class Kind { replace, insert, append, swap, swapAll, swapFound, swapBlock }
 // A swapBlock holds the lines to find in body and the lines to put there in replacement. Once its place is found it becomes a replace,
 // byText, and keepsBefore and keepsAfter say whether its first and last lines hold text from around the match. notes are what the reply says of that text.
 // A swap made from :~ carries foundHash, the hash its line had when the find ran. An append becomes an insert after the file's last line.
+// finalBlank marks a swap whose last line is the blank one a spec's final line break made, which it drops when its lines fit nowhere with it.
+// gap is how many of a swap's lines sit above its @@ ..., or 0. header is the edit's place among the spec's edit and write headers, from 1.
 struct Edit {
   std::string label;
   Kind kind = Kind::replace;
@@ -30,6 +32,9 @@ struct Edit {
   bool keepsAfter = false;
   std::vector<std::string> notes;
   std::optional<uint64_t> foundHash;
+  bool finalBlank = false;
+  size_t gap = 0;
+  size_t header = 0;
 };
 
 // The edits for one file, or a whole new text for it. A path of % stands for every file the find numbered `find` matched,
@@ -41,6 +46,7 @@ struct FileEdits {
   std::vector<std::string> body;
   size_t find = 0;
   bool remembered = false;
+  size_t header = 0;
 };
 
 using Range = std::pair<size_t, size_t>;
@@ -64,9 +70,11 @@ struct Query {
   size_t context = 0;
 };
 
+// again says the spec starts with @@ again, which runs the edits the key's last refused call held.
 struct Spec {
   std::vector<Query> queries;
   std::vector<FileEdits> files;
+  bool again = false;
 };
 
 // How to write a spec, given to clients as the tool's description.

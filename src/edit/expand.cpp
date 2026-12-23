@@ -29,10 +29,21 @@ bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::v
   };
 
   for (const FileEdits& source : entries) {
+    // Held edits come first, so a file can have an entry from them and another from the call that runs them.
     if (source.path != "%") {
       FileEdits& file = entry(source.path);
-      file.write = source.write;
-      file.body = source.body;
+
+      if (source.write && file.write) {
+        error = source.path + " is written twice";
+        return false;
+      }
+
+      if (source.write) {
+        file.write = true;
+        file.body = source.body;
+        file.header = source.header;
+      }
+
       file.edits.insert(file.edits.end(), source.edits.begin(), source.edits.end());
       continue;
     }

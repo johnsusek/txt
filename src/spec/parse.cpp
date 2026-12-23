@@ -44,6 +44,7 @@ Every header:
   @@ write PATH                make the file hold the lines that follow
   @@ PATH swap                 find the lines that follow, which sit in the file as one block exactly once,
   @@ with                      and put the lines under this header in their place; without it they are deleted
+  @@ ...                       between a swap's lines: the file lines from the ones above it to the nearest place the ones below it fit
   @@ PATH N-M [FIRST ... LAST] replace lines N to M with the lines that follow
   @@ PATH N [FIRST]            replace line N
   @@ PATH N+ [FIRST]           insert the lines that follow after line N, which stays and is not written again
@@ -55,6 +56,7 @@ Every header:
   @@ % :~                      N~ on every line the find before it matched
   @@ % 0+, @@ % $+             0+ or $+ in every file the find before it matched or listed
   @@ swap, @@ N-M, @@ $+       any edit header with no PATH: the same file as the header before
+  @@ again                     first in a spec after a refused call: run the edits it held, with the headers that follow
   A / after ~ (N~/, *~/, :~/) reads the old text as a regex. % with no find before it in the spec stands for your last find, until one of its files is edited.
 
 A read or find without `key` prints "key KEY" first. Keep that key, pass it as `key` on every later call, and never hand it to another agent, which gets its own.
@@ -62,12 +64,12 @@ N and N-M replace, and write replaces a file, only lines read, found or written 
 A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; every line it prints whole counts as read.
 An outline leaves out a line that starts with a closing bracket or with a control word such as if, for or return. It prints 200 lines at most, cut like a find's, and those it prints whole count as read; the lines between two of them are one block, to read by its numbers.
 FIRST and LAST are optional guards: how line N and line M start, leading whitespace aside, with " ... " between the two, and an edit whose guard does not match is refused. In FIRST ... LAST, leave one side out for a blank line. N+ without a guard needs line N read under your key. Without guards an edit is taken only on lines that still have the numbers you last saw: after an edit adds or removes lines, the lines below it need their guards or a new read.
-swap needs no line numbers and no read. Its lines have to be in the file as written, indentation included, but the first may start part way through a line and the last may stop part way through one; the rest of those two lines stays. Do not find or read first to check: a swap whose lines are not there exactly once changes nothing, and the reply says where the match broke off or where the lines are twice.
+swap needs no line numbers and no read. Its lines have to be in the file as written, indentation included, but the first may start part way through a line and the last may stop part way through one; the rest of those two lines stays. Do not find or read first to check: a swap whose lines are not there exactly once changes nothing, and the reply says where the match broke off or where the lines are twice. Name a long block by its first and last lines with "@@ ..." between them: the lines above it have to be in the file once, and the reply says which lines it took.
 N~ and :~ need their old text exactly once on the line, and *~ at least once in the file. Both cut it when no new text follows.
 A regex is ECMAScript and matches within one line; $1 in the new text is its first group and $$ a dollar sign.
 No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@.
-Reads and finds print in spec order and see the files as they were before the call; line numbers are those too. Edits and writes come after them, and nothing is written, in any file, unless every check passes.
-Success prints only what *~ changed and how far lines moved: "PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down. A call with nothing else to print says "ok".
+Reads and finds print in spec order and see the files as they were before the call; line numbers are those too. Edits and writes come after them, and nothing is written, in any file, unless every check passes. When some edits of a call are refused, the ones that passed are held: send "@@ again" and under it only the refused edits, corrected, and all of them run together.
+Success prints, for each file, what *~ changed and how far lines moved ("PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down), then the lines around each edit as they now are, with their new numbers and "..." for written lines left out. Those lines count as read, so an edit needs no read after it. A call with nothing else to print says "ok".
 A relative PATH starts at the folder the server was started in. A PATH or PLACE can hold spaces, written as they are, and each header takes one.)";
 
 std::string trimmed(const std::string& text) {
@@ -297,6 +299,8 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
   std::vector<std::string> body;
   Target target = Target::none;
   bool swapOpen = false;
+  size_t headers = 0;
+  size_t edits = 0;
   size_t headerLine = 0;
   size_t number = 0;
   size_t lastFind = 0;
@@ -312,6 +316,9 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
   // Hands the lines gathered since the last header to what that header made.
   auto finish = [&]() {
     if (target == Target::edit) spec.files[current].edits.back().body = body;
+
+    // Only a final line break can leave an empty last line, since getline drops the line break of every line before it.
+    if (target == Target::edit && !more && body.size() > 1 && body.back().empty() && spec.files[current].edits.back().kind == Kind::swapBlock) spec.files[current].edits.back().finalBlank = true;
 
     if (target == Target::with) spec.files[current].edits.back().replacement = body;
 
@@ -363,6 +370,22 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
       continue;
     }
 
+    // @@ ... is no header: the swap above it reads on into the same lines.
+    if (more && line == "@@ ...") {
+      number++;
+
+      if (target != Target::edit || !swapOpen) return fail("@@ ... goes between the lines of a swap");
+
+      Edit& swap = spec.files[current].edits.back();
+
+      if (swap.gap > 0) return fail("swap takes one @@ ...");
+
+      if (body.empty()) return fail("swap needs a line above its @@ ... and one below it");
+
+      swap.gap = body.size();
+      continue;
+    }
+
     if (!finish()) {
       number = headerLine;
       return fail(error);
@@ -377,6 +400,15 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     std::string rest = verb.size() < header.size() ? trimmed(header.substr(verb.size())) : "";
     bool afterSwap = swapOpen;
     swapOpen = false;
+    headers++;
+
+    if (verb == "again" && rest.empty()) {
+      if (headers > 1) return fail("again goes first in its spec");
+
+      target = Target::none;
+      spec.again = true;
+      continue;
+    }
 
     if (verb == "with" && rest.empty()) {
       if (!afterSwap) return fail("with follows a swap header and its lines");
@@ -417,6 +449,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
       if (file.write) return fail(rest + " is written twice");
 
       file.write = true;
+      file.header = ++edits;
       continue;
     }
 
@@ -425,6 +458,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
 
     if (!parseEdit(header, path, edit, error)) return fail(error);
 
+    edit.header = ++edits;
     entry(path).edits.push_back(edit);
     swapOpen = edit.kind == Kind::swapBlock;
   }
@@ -441,13 +475,18 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
         return false;
       }
 
+      if (edit.gap > 0 && edit.body.size() - edit.gap - (edit.finalBlank ? 1 : 0) == 0) {
+        error = file.path + ": swap needs a line above its @@ ... and one below it";
+        return false;
+      }
+
       if (edit.kind != Kind::swap && edit.kind != Kind::swapAll && edit.kind != Kind::swapFound) continue;
 
       if (!checkSwap(file.path, edit, error)) return false;
     }
   }
 
-  if (spec.queries.empty() && spec.files.empty()) error = "nothing to do";
+  if (spec.queries.empty() && spec.files.empty() && !spec.again) error = "nothing to do";
 
   return error.empty();
 }

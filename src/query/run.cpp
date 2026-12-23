@@ -6,12 +6,8 @@
 #include <cctype>
 #include <ostream>
 
-constexpr size_t printLimit = 200;
-constexpr size_t widthLimit = 300;
-
-// Prints a numbered line, cut at widthLimit. A cut line is not all the caller saw, so it stays unread. The cut backs up to the start of a UTF-8 character.
-static void printCut(size_t number, const Document& document, Record& record, std::ostream& output) {
-  const std::string& line = document.lines[number - 1];
+// The cut backs up to the start of a UTF-8 character.
+bool printLine(std::ostream& output, size_t number, const std::string& line) {
   size_t width = line.size();
 
   if (width > widthLimit) {
@@ -23,8 +19,7 @@ static void printCut(size_t number, const Document& document, Record& record, st
   }
 
   output << number << "\t" << line.substr(0, width) << (width < line.size() ? "..." : "") << "\n";
-
-  if (width == line.size()) record.lines[number - 1] |= markBits;
+  return width == line.size();
 }
 
 static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& output) {
@@ -68,7 +63,7 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
     if (numbers.empty()) output << read.path << ": nothing to outline\n";
 
     for (size_t index = 0; index < std::min(numbers.size(), printLimit); index++) {
-      printCut(numbers[index], document, record, output);
+      if (printLine(output, numbers[index], document.lines[numbers[index] - 1])) record.lines[numbers[index] - 1] |= markBits;
     }
 
     if (numbers.size() > printLimit) output << "... " << numbers.size() - printLimit << " more from line " << numbers[printLimit] << "\n";
@@ -254,7 +249,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
     auto print = [&](size_t number) {
       if (last == 0) output << "== " << file << "\n";
 
-      printCut(number, document, record, output);
+      if (printLine(output, number, document.lines[number - 1])) record.lines[number - 1] |= markBits;
       printed++;
       last = number;
     };

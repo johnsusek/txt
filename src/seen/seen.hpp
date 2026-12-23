@@ -1,6 +1,7 @@
 #pragma once
 
 #include "document/document.hpp"
+#include "spec/spec.hpp"
 
 #include <cstdint>
 #include <string>
@@ -35,13 +36,14 @@ struct Found {
 enum class Remembered { absent, held, used };
 
 // What one key holds: what it has read, and its last find, which % with no find before it stands for until a call writes to a file the find matched.
-// find is how the reply names that find.
+// find is how the reply names that find. pending holds the edits of the key's last refused call that passed, as expandFound gave them, for @@ again.
 struct Held {
   Seen seen;
   std::vector<Found> found;
   std::string find;
   bool listing = false;
   Remembered state = Remembered::absent;
+  std::vector<FileEdits> pending;
 };
 
 // Every key handed out so far. They are kept in memory, so they last as long as the server does.

@@ -108,35 +108,35 @@ static void checkPlaced(const std::string& path, const Record& record, size_t fi
 
 static std::string unindented(const std::string& text) { return text.substr(std::min(text.find_first_not_of(" \t"), text.size())); }
 
-// Whether the line of a swap at index, of count, fits a file line: the first ends it, the last starts it and any between is all of it.
-// A blank one fits only the same blank line.
-static bool fits(const std::string& line, const std::string& wanted, size_t index, size_t count) {
-  if (trimmed(wanted).empty() || (index > 0 && index + 1 < count)) return line == wanted;
+// Whether the line of a run at index, of count, fits a file line. A free first line may end the file line and a free last line start it;
+// any other, and any blank one, is all of it.
+static bool fits(const std::string& line, const std::string& wanted, size_t index, size_t count, bool firstFree, bool lastFree) {
+  if (trimmed(wanted).empty()) return line == wanted;
 
-  return index == 0 ? line.ends_with(wanted) : line.starts_with(wanted);
+  if (index == 0 && firstFree) return line.ends_with(wanted);
+
+  if (index + 1 == count && lastFree) return line.starts_with(wanted);
+
+  return line == wanted;
 }
 
-// Turns a swap into a replace of the one place in the file that holds its lines, whose first may start part way through a file line
-// and whose last may stop part way through one. Its lines are its guard, so it needs no read.
-static void placeBlock(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors) {
-  const std::vector<std::string>& lines = document.lines;
-  const std::vector<std::string>& wanted = edit.body;
-  size_t total = wanted.size();
+// Where a run of lines fits from file line index from on, and how far the longest partial match got, for the message when it fits nowhere.
+// A place is the index of its first file line and the column the match starts at there.
+struct Search {
   std::vector<std::pair<size_t, size_t>> places;
-  size_t closest = 0;
   size_t matched = 0;
+  size_t closest = 0;
+};
 
-  // A place is the index of its first file line and the column the match starts at there. One line is found anywhere on a line, once per time it is there.
-  for (size_t index = 0; index < lines.size(); index++) {
-    if (total == 1 && trimmed(wanted[0]).empty()) {
-      if (lines[index] == wanted[0]) places.push_back({index, 0});
+// One line free at both ends is found anywhere on a line, once per time it is there.
+static Search search(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, size_t from, bool firstFree, bool lastFree) {
+  Search found;
+  size_t total = wanted.size();
 
-      continue;
-    }
-
-    if (total == 1) {
+  for (size_t index = from; index < lines.size(); index++) {
+    if (total == 1 && firstFree && lastFree && !trimmed(wanted[0]).empty()) {
       for (size_t column = lines[index].find(wanted[0]); column != std::string::npos; column = lines[index].find(wanted[0], column + 1)) {
-        places.push_back({index, column});
+        found.places.push_back({index, column});
       }
 
       continue;
@@ -144,48 +144,45 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
 
     size_t length = 0;
 
-    while (length < total && index + length < lines.size() && fits(lines[index + length], wanted[length], length, total)) {
+    while (length < total && index + length < lines.size() && fits(lines[index + length], wanted[length], length, total, firstFree, lastFree)) {
       length++;
     }
 
-    if (length == total) places.push_back({index, lines[index].size() - wanted[0].size()});
+    if (length == total) found.places.push_back({index, firstFree ? lines[index].size() - wanted[0].size() : 0});
 
-    if (length > matched) {
-      matched = length;
-      closest = index + 1;
+    if (total > 1 && length > found.matched) {
+      found.matched = length;
+      found.closest = index + 1;
     }
   }
 
-  if (places.size() == 1) {
-    auto [index, column] = places[0];
-    size_t last = index + total - 1;
-    std::string before = lines[index].substr(0, column);
-    std::string after = total == 1 ? lines[index].substr(column + wanted[0].size()) : lines[last].substr(wanted.back().size());
-    std::vector<std::string> body = edit.replacement;
+  return found;
+}
 
-    // With nothing to put in, the lines go, unless text is left around the match: then one line holds it.
-    if (body.empty() && !trimmed(before + after).empty()) body.push_back(before + after);
+static void placeBlock(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors);
 
-    if (!edit.replacement.empty()) {
-      body.front() = before + body.front();
-      body.back() += after;
-    }
+// Tries a swap again without the blank line a spec's final line break gave it.
+static bool dropFinalBlank(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors) {
+  if (!edit.finalBlank) return false;
 
-    if (!trimmed(before).empty()) edit.notes.push_back(path + ":" + std::to_string(index + 1) + " keeps \"" + trimmed(before).substr(0, 60) + "\" before the swap");
+  edit.finalBlank = false;
+  edit.body.pop_back();
+  placeBlock(path, document, edit, errors);
+  return true;
+}
 
-    if (!trimmed(after).empty()) edit.notes.push_back(path + ":" + std::to_string(last + 1) + " keeps \"" + trimmed(after).substr(0, 60) + "\" after the swap");
+// Says why a swap's lines, or the lines above its @@ ..., fit no place or more than one.
+static void misfit(const std::string& path, const std::vector<std::string>& lines, const std::vector<std::string>& wanted, const Search& found, bool gap, std::vector<std::string>& errors) {
+  const std::vector<std::pair<size_t, size_t>>& places = found.places;
+  size_t total = wanted.size();
+  size_t matched = found.matched;
+  size_t closest = found.closest;
+  std::string count = std::to_string(total);
 
-    edit.kind = Kind::replace;
-    edit.start = index + 1;
-    edit.end = last + 1;
-    edit.body = body;
-    edit.byText = true;
-    edit.keepsBefore = !before.empty();
-    edit.keepsAfter = !after.empty();
+  if (places.size() > 1 && gap) {
+    errors.push_back(path + ": the lines above swap's @@ ... are there " + std::to_string(places.size()) + " times, first at lines " + std::to_string(places[0].first + 1) + " and " + std::to_string(places[1].first + 1) + "; give more of them");
     return;
   }
-
-  std::string count = std::to_string(total);
 
   if (places.size() > 1) {
     std::string first = std::to_string(places[0].first + 1);
@@ -224,10 +221,14 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
   std::string text = trimmed(wanted[0]);
   std::string message = path + ": no line ends with \"" + text.substr(0, 60) + "\", the first of swap's " + count;
 
-  if (total == 1) message = path + ": no line holds \"" + text.substr(0, 60) + "\", swap's one line";
+  bool anywhere = total == 1 && !gap;
+
+  if (anywhere) message = path + ": no line holds \"" + text.substr(0, 60) + "\", swap's one line";
+
+  if (total == 1 && gap) message = path + ": no line ends with \"" + text.substr(0, 60) + "\", the line above swap's @@ ...";
 
   auto indented = std::find_if(lines.begin(), lines.end(), [&](const std::string& line) {
-    return !text.empty() && (total == 1 ? line.find(text) != std::string::npos : trimmed(line).ends_with(text));
+    return !text.empty() && (anywhere ? line.find(text) != std::string::npos : trimmed(line).ends_with(text));
   });
 
   if (indented != lines.end()) message += "; line " + std::to_string(indented - lines.begin() + 1) + " holds it with other indentation";
@@ -235,67 +236,137 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
   errors.push_back(message);
 }
 
-void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors) {
+// Turns a swap into a replace of the one place in the file that holds its lines, whose first may start part way through a file line
+// and whose last may stop part way through one. Its lines are its guard, so it needs no read. With @@ ..., the lines above it have to be
+// in the file once, and the lines below it are taken at the nearest place after them that fits.
+static void placeBlock(const std::string& path, const Document& document, Edit& edit, std::vector<std::string>& errors) {
+  const std::vector<std::string>& lines = document.lines;
+  size_t split = edit.gap > 0 ? edit.gap : edit.body.size();
+  std::vector<std::string> above(edit.body.begin(), edit.body.begin() + split);
+  std::vector<std::string> below(edit.body.begin() + split, edit.body.end());
+  Search top = search(lines, above, 0, true, edit.gap == 0);
+
+  if (top.places.empty() && edit.gap == 0 && dropFinalBlank(path, document, edit, errors)) return;
+
+  if (top.places.size() != 1) {
+    misfit(path, lines, above, top, edit.gap > 0, errors);
+    return;
+  }
+
+  auto [index, column] = top.places[0];
+  size_t last = index + above.size() - 1;
+  std::string after = above.size() == 1 ? lines[index].substr(column + above[0].size()) : lines[last].substr(above.back().size());
+
+  if (edit.gap > 0) {
+    size_t from = last + 1;
+    Search bottom = search(lines, below, from, false, true);
+
+    if (bottom.places.empty() && dropFinalBlank(path, document, edit, errors)) return;
+
+    if (bottom.places.empty()) {
+      errors.push_back(path + ": swap's lines above @@ ... are at line " + std::to_string(index + 1) + ", and nothing below fits the lines under it, the first of which is \"" + trimmed(below[0]).substr(0, 60) + "\"");
+      return;
+    }
+
+    size_t lower = bottom.places[0].first;
+    last = lower + below.size() - 1;
+    after = lines[last].substr(below.back().size());
+
+    if (lower == from) edit.notes.push_back(path + ": @@ ... took no lines");
+
+    if (lower == from + 1) edit.notes.push_back(path + ": @@ ... took line " + std::to_string(from + 1));
+
+    if (lower > from + 1) edit.notes.push_back(path + ": @@ ... took lines " + std::to_string(from + 1) + "-" + std::to_string(lower));
+  }
+
+  std::string before = lines[index].substr(0, column);
+  std::vector<std::string> body = edit.replacement;
+
+  // With nothing to put in, the lines go, unless text is left around the match: then one line holds it.
+  if (body.empty() && !trimmed(before + after).empty()) body.push_back(before + after);
+
+  if (!edit.replacement.empty()) {
+    body.front() = before + body.front();
+    body.back() += after;
+  }
+
+  edit.kind = Kind::replace;
+  edit.start = index + 1;
+  edit.end = last + 1;
+  edit.body = body;
+  edit.byText = true;
+  edit.keepsBefore = !before.empty();
+  edit.keepsAfter = !after.empty();
+}
+
+static void checkEdit(const std::string& path, const Document& document, const Record& record, Edit& edit, std::vector<std::string>& errors) {
   size_t count = document.lines.size();
 
-  for (Edit& edit : file.edits) {
-    if (edit.kind == Kind::swapAll) continue;
+  if (edit.kind == Kind::swapAll) return;
 
-    // An append goes after the last line, wherever that is now, so it needs no guard and no read.
-    if (edit.kind == Kind::append) {
-      edit.kind = Kind::insert;
-      edit.start = count + 1;
-      edit.end = count;
-      continue;
-    }
+  // An append goes after the last line, wherever that is now, so it needs no guard and no read.
+  if (edit.kind == Kind::append) {
+    edit.kind = Kind::insert;
+    edit.start = count + 1;
+    edit.end = count;
+    return;
+  }
 
-    if (edit.foundHash && (edit.start > count || lineHash(document.lines[edit.start - 1]) != *edit.foundHash)) {
-      errors.push_back(file.path + ":" + std::to_string(edit.start) + " changed since the find; find again");
-      continue;
-    }
+  if (edit.foundHash && (edit.start > count || lineHash(document.lines[edit.start - 1]) != *edit.foundHash)) {
+    errors.push_back(path + ":" + std::to_string(edit.start) + " changed since the find; find again");
+    return;
+  }
 
-    if (edit.kind == Kind::swapBlock) {
-      placeBlock(file.path, document, edit, errors);
-      continue;
-    }
+  if (edit.kind == Kind::swapBlock) {
+    placeBlock(path, document, edit, errors);
+    return;
+  }
 
-    if (edit.end > count) {
-      errors.push_back(file.path + ": " + edit.label + " is past the last line, " + std::to_string(count));
-      continue;
-    }
+  if (edit.end > count) {
+    errors.push_back(path + ": " + edit.label + " is past the last line, " + std::to_string(count));
+    return;
+  }
 
-    // An insertion with no guard leans on the record, as a replace does: the line it goes after has to be one this key read.
-    if (edit.kind == Kind::insert) {
-      if (edit.end > 0 && edit.guarded) checkGuard(file.path, document, edit.end, edit.firstGuard, errors);
-
-      size_t before = errors.size();
-
-      if (edit.end > 0 && !edit.guarded) checkSeen(file.path, record, edit.end, edit.end, errors);
-
-      if (edit.end > 0 && !edit.guarded && errors.size() == before) checkPlaced(file.path, record, edit.end, edit.end, errors);
-
-      continue;
-    }
-
-    if (edit.kind == Kind::swap) {
-      try {
-        checkSwap(file.path, document, edit, errors);
-      } catch (const std::regex_error& failure) {
-        errors.push_back(file.path + ": " + edit.label + " regex failed: " + failure.what());
-      }
-
-      continue;
-    }
+  // An insertion with no guard leans on the record, as a replace does: the line it goes after has to be one this key read.
+  if (edit.kind == Kind::insert) {
+    if (edit.end > 0 && edit.guarded) checkGuard(path, document, edit.end, edit.firstGuard, errors);
 
     size_t before = errors.size();
 
-    if (edit.guarded) checkGuard(file.path, document, edit.start, edit.firstGuard, errors);
+    if (edit.end > 0 && !edit.guarded) checkSeen(path, record, edit.end, edit.end, errors);
 
-    if (edit.guarded && edit.end > edit.start) checkGuard(file.path, document, edit.end, edit.lastGuard, errors);
+    if (edit.end > 0 && !edit.guarded && errors.size() == before) checkPlaced(path, record, edit.end, edit.end, errors);
 
-    if (errors.size() == before) checkSeen(file.path, record, edit.start, edit.end, errors);
+    return;
+  }
 
-    if (errors.size() == before && !edit.guarded) checkPlaced(file.path, record, edit.start, edit.end, errors);
+  if (edit.kind == Kind::swap) {
+    try {
+      checkSwap(path, document, edit, errors);
+    } catch (const std::regex_error& failure) {
+      errors.push_back(path + ": " + edit.label + " regex failed: " + failure.what());
+    }
+
+    return;
+  }
+
+  size_t before = errors.size();
+
+  if (edit.guarded) checkGuard(path, document, edit.start, edit.firstGuard, errors);
+
+  if (edit.guarded && edit.end > edit.start) checkGuard(path, document, edit.end, edit.lastGuard, errors);
+
+  if (errors.size() == before) checkSeen(path, record, edit.start, edit.end, errors);
+
+  if (errors.size() == before && !edit.guarded) checkPlaced(path, record, edit.start, edit.end, errors);
+}
+
+void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors, std::vector<size_t>& refused) {
+  for (Edit& edit : file.edits) {
+    size_t before = errors.size();
+    checkEdit(file.path, document, record, edit, errors);
+
+    if (errors.size() > before) refused.push_back(edit.header);
   }
 
   // *~ has no lines of its own and sorts first, in the order given. An insertion sorts ahead of a replacement that starts on the line after it.
@@ -310,5 +381,6 @@ void validate(FileEdits& file, const Document& document, const Record& record, s
     if (file.edits[index].start > file.edits[index - 1].end) continue;
 
     errors.push_back(file.path + ": " + file.edits[index].label + " overlaps " + file.edits[index - 1].label);
+    refused.push_back(file.edits[index].header);
   }
 }

@@ -6,11 +6,18 @@
 #include "spec/spec.hpp"
 
 #include <cstdint>
+#include <iosfwd>
 
 struct Swapped {
   std::string line;
   size_t count = 0;
   bool empty = false;
+};
+
+// The lines one edit wrote, by their numbers after the call. An edit that only removed lines has a count of 0 and the number of the line that now follows the cut.
+struct Written {
+  size_t start;
+  size_t count;
 };
 
 // The line with every match of a swap's old text replaced, and how many there were.
@@ -20,8 +27,12 @@ Swapped swapLine(const Edit& edit, const std::string& line);
 // which % with no find before it in the spec stands for; it is null without a key.
 bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const Held* earlier, std::vector<FileEdits>& files, std::string& error);
 
-// Checks every numbered edit against the file and sorts the edits by line, *~ first.
-void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors);
+// Checks every numbered edit against the file and sorts the edits by line, *~ first. refused gets the header of each edit that added to errors.
+void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors, std::vector<size_t>& refused);
 
-// Rebuilds the document's lines and its record in memory, and returns the report.
-std::string apply(const FileEdits& file, Document& document, Record& record, std::vector<std::string>& errors);
+// Rebuilds the document's lines and its record in memory, fills written in file order, and returns the report. refused gets the header of each *~ that added to errors.
+std::string apply(const FileEdits& file, Document& document, Record& record, std::vector<Written>& written, std::vector<std::string>& errors, std::vector<size_t>& refused);
+
+// Prints the lines around each edit of one file as they now are and marks those it printed whole as read and placed in the record.
+// Each printed line comes off budget, which one call shares across its files. Returns how many edits it could not show.
+size_t printSeams(const Document& document, Record& record, const std::vector<Written>& written, size_t& budget, std::ostream& output);

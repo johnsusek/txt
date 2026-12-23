@@ -8,6 +8,13 @@
 #include <string>
 #include <vector>
 
+// How many lines a find, an outline or the seams of one call print, and how many characters of each line.
+constexpr size_t printLimit = 200;
+constexpr size_t widthLimit = 300;
+
+// Prints a numbered line, cut at widthLimit, and returns whether it printed whole. A cut line is not all the caller saw, so it stays unread.
+bool printLine(std::ostream& output, size_t number, const std::string& line);
+
 // Expands a find's place into the files it names, sorted.
 bool expandPlace(const std::string& place, std::vector<std::string>& files, std::string& error);
 

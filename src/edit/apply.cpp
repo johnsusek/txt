@@ -62,7 +62,7 @@ static void swapEverywhere(const FileEdits& file, const Edit& edit, const std::v
   report += (report.empty() ? "" : ", ") + std::to_string(total) + " swapped";
 }
 
-std::string apply(const FileEdits& file, Document& document, Record& record, std::vector<std::string>& errors) {
+std::string apply(const FileEdits& file, Document& document, Record& record, std::vector<Written>& written, std::vector<std::string>& errors, std::vector<size_t>& refused) {
   std::vector<std::string> lines = document.lines;
   std::vector<const Edit*> owner(lines.size(), nullptr);
   std::vector<std::string> result;
@@ -84,11 +84,15 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
   for (const Edit& edit : file.edits) {
     if (edit.kind != Kind::swapAll) continue;
 
+    size_t before = errors.size();
+
     try {
       swapEverywhere(file, edit, owner, lines, report, errors);
     } catch (const std::regex_error& failure) {
       errors.push_back(file.path + ": " + edit.label + " regex failed: " + failure.what());
     }
+
+    if (errors.size() > before) refused.push_back(edit.header);
   }
 
   // A kept line stays read or unread as it was, under the hash of what it now holds, so a line a swap changed counts as read only if it was read before.
@@ -116,7 +120,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     long change = static_cast<long>(edit.body.size()) - static_cast<long>(edit.end + 1 - edit.start);
 
     // The caller knows the numbers of the lines an edit writes only when it named them and nothing above had moved.
-    uint64_t written = shift == 0 && !edit.byText ? markBits : seenBit;
+    uint64_t known = shift == 0 && !edit.byText ? markBits : seenBit;
     shift += change;
 
     // Two edits can end at one line, an insertion after a replaced range or a second insertion. Only the last of them says how far the next line moved.
@@ -126,9 +130,11 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
       moves.push_back({edit.end + 1, shift});
     }
 
+    if (edit.kind == Kind::replace || !edit.body.empty()) written.push_back({result.size() + 1, edit.body.size()});
+
     // A line a swap kept part of counts as read only if the file line it came from was.
     for (size_t index = 0; index < edit.body.size(); index++) {
-      uint64_t marks = written;
+      uint64_t marks = known;
 
       if (index == 0 && edit.keepsBefore) marks &= record.lines[edit.start - 1];
 

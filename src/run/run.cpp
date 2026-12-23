@@ -6,6 +6,7 @@
 #include "spec/spec.hpp"
 
 #include <algorithm>
+#include <set>
 #include <sstream>
 #include <unordered_map>
 
@@ -14,6 +15,53 @@ static bool fail(const std::vector<std::string>& errors, std::ostream& output) {
     output << message << "\n";
   }
 
+  return false;
+}
+
+// Prints why a call was refused and holds the edits of it that passed under the key, minting one for a call without,
+// so the next call can send "@@ again" and only the refused edits. A % header is one edit, so a refusal anywhere drops all it made.
+static bool refuse(const std::vector<std::string>& errors, const std::vector<size_t>& refused, std::vector<FileEdits> files, Held* holder, Keys& keys, std::ostream& output) {
+  std::set<size_t> headers;
+  std::set<size_t> kept;
+  auto dropped = [&](size_t header) { return std::find(refused.begin(), refused.end(), header) != refused.end(); };
+
+  fail(errors, output);
+
+  for (FileEdits& file : files) {
+    for (const Edit& edit : file.edits) {
+      headers.insert(edit.header);
+    }
+
+    if (file.write) headers.insert(file.header);
+
+    std::erase_if(file.edits, [&](const Edit& edit) { return dropped(edit.header); });
+
+    if (file.write && dropped(file.header)) {
+      file.write = false;
+      file.body.clear();
+    }
+
+    for (const Edit& edit : file.edits) {
+      kept.insert(edit.header);
+    }
+
+    if (file.write) kept.insert(file.header);
+  }
+
+  std::erase_if(files, [](const FileEdits& file) { return file.edits.empty() && !file.write; });
+
+  if (files.empty() || refused.empty()) return false;
+
+  std::string named;
+
+  if (!holder) {
+    std::string minted = mintKey(keys);
+    holder = &keys[minted];
+    named = " under key " + minted;
+  }
+
+  holder->pending = files;
+  output << "nothing edited; " << kept.size() << " of " << headers.size() << " edits passed and are held" << named << ": send \"@@ again\", then only the refused ones, corrected\n";
   return false;
 }
 
@@ -61,6 +109,10 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   if (!readSpec(input, spec, error)) return fail({error}, output);
 
+  if (spec.again && !holder) return fail({"@@ again needs your key"}, output);
+
+  if (spec.again && holder->pending.empty()) return fail({"@@ again has no held edits: it follows a refused call under your key"}, output);
+
   for (const FileEdits& file : spec.files) {
     for (const Edit& edit : file.edits) {
       bool leansOnRecord = edit.kind == Kind::replace || (edit.kind == Kind::insert && !edit.guarded && edit.end > 0);
@@ -71,7 +123,33 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     }
   }
 
-  bool writes = std::any_of(spec.files.begin(), spec.files.end(), [](const FileEdits& file) { return file.write; });
+  // Held edits go first, and the call's own headers are numbered on from the last of theirs. A call with edits of its own drops what was held.
+  std::vector<FileEdits> entries;
+  size_t raise = 0;
+
+  if (spec.again) entries = holder->pending;
+
+  for (const FileEdits& file : entries) {
+    raise = std::max(raise, file.header);
+
+    for (const Edit& edit : file.edits) {
+      raise = std::max(raise, edit.header);
+    }
+  }
+
+  for (FileEdits file : spec.files) {
+    if (file.write) file.header += raise;
+
+    for (Edit& edit : file.edits) {
+      edit.header += raise;
+    }
+
+    entries.push_back(file);
+  }
+
+  if (holder && !entries.empty()) holder->pending.clear();
+
+  bool writes = std::any_of(entries.begin(), entries.end(), [](const FileEdits& file) { return file.write; });
   Seen earlier;
 
   if (holder && writes) earlier = holder->seen;
@@ -111,7 +189,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   std::vector<std::vector<Found>> found;
 
   if (!spec.queries.empty() && !runQueries(spec.queries, holder->seen, output, found)) {
-    if (!spec.files.empty()) output << "nothing edited, since a read or find failed\n";
+    if (!entries.empty()) output << "nothing edited, since a read or find failed\n";
 
     return false;
   }
@@ -131,15 +209,27 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   std::vector<FileEdits> files;
 
-  if (!expandFound(spec.files, found, holder ? &recalled : nullptr, files, error)) return fail({error}, output);
+  if (!expandFound(entries, found, holder ? &recalled : nullptr, files, error)) return fail({error}, output);
 
+  // validate turns swaps into replaces and sorts the edits, so what a refused call holds is copied before it runs.
+  std::vector<FileEdits> sent = files;
   std::vector<Document> documents(files.size());
   std::vector<Record> records(files.size());
   std::vector<std::string> reports(files.size());
+  std::vector<std::vector<Written>> written(files.size());
   std::vector<std::string> errors;
+  std::vector<size_t> refused;
   std::vector<std::string> paths;
   std::unordered_map<std::string, std::string> names;
   FolderLocks locks;
+
+  auto refuseFile = [&](const FileEdits& file) {
+    if (file.write) refused.push_back(file.header);
+
+    for (const Edit& edit : file.edits) {
+      refused.push_back(edit.header);
+    }
+  };
 
   for (const FileEdits& file : files) {
     paths.push_back(file.path);
@@ -149,13 +239,15 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   for (size_t index = 0; index < files.size(); index++) {
     Document& document = documents[index];
+    size_t before = errors.size();
 
     if (files[index].write) {
       loadWrite(files[index], key.empty() ? nullptr : &earlier, document, records[index], errors);
     } else if (!load(files[index].path, document)) {
       errors.push_back(files[index].path + ": cannot read");
-      continue;
     }
+
+    if (errors.size() > before) refuseFile(files[index]);
 
     if (document.path.empty()) continue;
 
@@ -165,31 +257,33 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
     if (!first) {
       errors.push_back(files[index].path + " names the same file as " + twin->second);
+      refuseFile(files[index]);
       continue;
     }
 
     if (files[index].write) continue;
 
     records[index] = loadRecord(holder ? &holder->seen : nullptr, document);
-    validate(files[index], document, records[index], errors);
+    validate(files[index], document, records[index], errors, refused);
   }
 
-  if (!errors.empty()) return fail(errors, output);
+  if (!errors.empty()) return refuse(errors, refused, sent, holder, keys, output);
 
   for (size_t index = 0; index < files.size(); index++) {
-    if (!files[index].write) reports[index] = apply(files[index], documents[index], records[index], errors);
+    if (!files[index].write) reports[index] = apply(files[index], documents[index], records[index], written[index], errors, refused);
   }
 
-  if (!errors.empty()) return fail(errors, output);
+  if (!errors.empty()) return refuse(errors, refused, sent, holder, keys, output);
 
   error = commit(documents);
 
   if (!error.empty()) return fail({error}, output);
 
+  size_t budget = printLimit;
+  size_t hidden = 0;
+
   for (size_t index = 0; index < files.size(); index++) {
     const std::string& path = documents[index].path;
-
-    if (holder) holder->seen[path] = records[index].lines;
 
     // Writing to a file the key's find matched uses that find up, since its line numbers and hashes may no longer hold.
     bool matched = holder && std::any_of(holder->found.begin(), holder->found.end(), [&](const Found& hit) { return hit.resolved == path; });
@@ -198,12 +292,21 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
     if (!reports[index].empty()) output << files[index].path << ": " << reports[index] << "\n";
 
+    if (reports[index].empty() && !written[index].empty()) output << files[index].path << ":\n";
+
     for (const Edit& edit : files[index].edits) {
       for (const std::string& note : edit.notes) {
         output << note << "\n";
       }
     }
+
+    // The seams mark the lines they print as read, so the record is stored after them.
+    hidden += printSeams(documents[index], records[index], written[index], budget, output);
+
+    if (holder) holder->seen[path] = records[index].lines;
   }
+
+  if (hidden > 0) output << "... " << hidden << (hidden == 1 ? " more edit not shown\n" : " more edits not shown\n");
 
   return true;
 }

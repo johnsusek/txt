@@ -42,6 +42,11 @@ fixture() {
   run "@@ read $1" > /dev/null
 }
 
+# The line a refused call ends with when $1 of its $2 edits passed and are held.
+held() {
+  echo "nothing edited; $1 of $2 edits passed and are held: send \"@@ again\", then only the refused ones, corrected"
+}
+
 check() {
   if [ "$2" == "$3" ]; then
     echo "ok   $1"
@@ -61,7 +66,7 @@ report=$(run <<'EOF'
   var z = 0.0
 EOF
 )
-check "range: report" "sample.swift: +1 from 6" "$report"
+check "range: report" "$(printf '%s\n' 'sample.swift: +1 from 6' $'2\t' $'3\tstruct Point {' $'4\t  var x = 0.0' $'5\t  var y = 0.0' $'6\t  var z = 0.0' $'7\t}' $'8\t')" "$report"
 check "range: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0.0' '  var y = 0.0' '  var z = 0.0' '}' '' 'func main() {' '  print(Point())' '}')" "$(cat sample.swift)"
 
 fixture sample.swift
@@ -74,7 +79,7 @@ extension Point {}
 @@ 9 print
 EOF
 )
-check "batch: report" "sample.swift: +2 from 7, +1 from 10" "$report"
+check "batch: report" "$(printf '%s\n' 'sample.swift: +2 from 7, +1 from 10' $'1\timport AppKit' $'2\t' $'3\tstruct Point {' $'5\t  var y = 0' $'6\t}' $'7\t' $'8\textension Point {}' $'9\t' $'10\tfunc main() {' $'11\t}')" "$report"
 check "batch: file" "$(printf '%s\n' 'import AppKit' '' 'struct Point {' '  var x = 0' '  var y = 0' '}' '' 'extension Point {}' '' 'func main() {' '}')" "$(cat sample.swift)"
 
 fixture sample.swift
@@ -106,7 +111,7 @@ struct Point {}
 EOF
 )
 check "overlap: status" 1 $?
-check "overlap: message" "sample.swift: 4 overlaps 3-6" "$report"
+check "overlap: message" "$(printf '%s\n' 'sample.swift: 4 overlaps 3-6' "$(held 1 2)")" "$report"
 
 run > /dev/null <<'EOF'
 @@ sample.swift 2
@@ -124,7 +129,7 @@ report=$(run <<'EOF'
 // end
 EOF
 )
-check "top and bottom: report" "sample.swift: +1 from 1" "$report"
+check "top and bottom: report" "$(printf '%s\n' 'sample.swift: +1 from 1' $'1\t// header' $'2\timport Foundation' $'3\t' $'10\t  print(Point())' $'11\t}' $'12\t// end')" "$report"
 check "top and bottom: file" "$(printf '%s\n' '// header' "$(cat untouched.swift)" '// end')" "$(cat sample.swift)"
 
 fixture sample.swift
@@ -139,7 +144,7 @@ report=$(run <<'EOF'
   run()
 EOF
 )
-check "edits that end at one line: report" "sample.swift: +1 from 6" "$report"
+check "edits that end at one line: report" "$(printf '%s\n' 'sample.swift: +1 from 6' $'2\t' $'3\tstruct Point {' $'4\t  var both = 0' $'5\t  var z = 0' $'6\t  var w = 0' $'7\t}' $'8\t' $'9\tfunc main() {' $'10\t  run()' $'11\t}')" "$report"
 check "edits that end at one line: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var both = 0' '  var z = 0' '  var w = 0' '}' '' 'func main() {' '  run()' '}')" "$(cat sample.swift)"
 
 printf 'a\r\nb\r\nc' > crlf.txt
@@ -276,7 +281,7 @@ report=$(run <<'EOF'
 EOF
 )
 check "outline: printed lines count as read: status" 1 $?
-check "outline: printed lines count as read: message" "shape.swift:7 was not read" "$report"
+check "outline: printed lines count as read: message" "$(printf '%s\n' 'shape.swift:7 was not read' "$(held 1 2)")" "$report"
 run $'@@ shape.swift 6\n  func area() -> Int {' > /dev/null
 check "outline: a printed line is edited by its number" "  func area() -> Int {" "$(sed -n 6p shape.swift)"
 
@@ -345,7 +350,7 @@ report=$(run <<'EOF'
 EOF
 )
 check "record follows an edit: status" 0 $?
-check "record follows an edit: report" "sample.swift: -3 from 8" "$report"
+check "record follows an edit: report" "$(printf '%s\n' 'sample.swift: -3 from 8' $'2\t' $'3\tstruct Point {' $'4\t  var only = 0' $'5\t}' $'6\t')" "$report"
 check "record follows an edit: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var only = 0' '}' '')" "$(cat sample.swift)"
 
 printf '%s\n' 'aXbXc' 'X' 'none' > letters.txt
@@ -376,7 +381,7 @@ Point
 Spot
 EOF
 )
-check "swap everywhere beside a range: report" "sample.swift: 1 swapped, -3 from 7" "$report"
+check "swap everywhere beside a range: report" "$(printf '%s\n' 'sample.swift: 1 swapped, -3 from 7' $'1\timport Foundation' $'2\t' $'3\tstruct Point { var x = 0 }' $'4\t' $'5\tfunc main() {')" "$report"
 check "swap everywhere beside a range: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point { var x = 0 }' '' 'func main() {' '  print(Spot())' '}')" "$(cat sample.swift)"
 
 fixture sample.swift
@@ -390,7 +395,7 @@ Spot
 EOF
 )
 check "swap everywhere on a swapped line: status" 1 $?
-check "swap everywhere on a swapped line: message" "sample.swift: *~ overlaps 9~" "$report"
+check "swap everywhere on a swapped line: message" "$(printf '%s\n' 'sample.swift: *~ overlaps 9~' "$(held 1 2)")" "$report"
 check "swap everywhere on a swapped line: file untouched" "$(cat untouched.swift)" "$(cat sample.swift)"
 
 report=$(run <<'EOF'
@@ -527,7 +532,7 @@ report=$(run <<'EOF'
 EOF
 )
 check "one file under two names: status" 1 $?
-check "one file under two names: message" "link.swift names the same file as real.swift" "$report"
+check "one file under two names: message" "$(printf '%s\n' 'link.swift names the same file as real.swift' "$(held 1 2)")" "$report"
 
 ln real.swift hard.swift
 report=$(run <<'EOF'
@@ -538,7 +543,7 @@ report=$(run <<'EOF'
 EOF
 )
 check "one file under two hard links: status" 1 $?
-check "one file under two hard links: message" "hard.swift names the same file as real.swift" "$report"
+check "one file under two hard links: message" "$(printf '%s\n' 'hard.swift names the same file as real.swift' "$(held 1 2)")" "$report"
 check "one file under two hard links: still one file" "2" "$(stat -f %l real.swift)"
 
 run '@@ read hard.swift 1' > /dev/null
@@ -768,7 +773,7 @@ report=$(run <<'EOF'
 first
 EOF
 )
-check "a read and an edit in one call: prints the read" "$(printf '%s\n' '1	alpha' '2	BETA' '3	gamma')" "$report"
+check "a read and an edit in one call: prints the read" "$(printf '%s\n' '1	alpha' '2	BETA' '3	gamma' 'found.txt:' '1	first' '2	BETA' '3	gamma')" "$report"
 check "a read and an edit in one call: edits" "first" "$(head -1 found.txt)"
 
 run > /dev/null <<'EOF'
@@ -888,7 +893,7 @@ report=$(run <<'EOF'
   let point = Point()
 EOF
 )
-check "edits without guards: report" "sample.swift: -1 from 6, 0 from 9" "$report"
+check "edits without guards: report" "$(printf '%s\n' 'sample.swift: -1 from 6, 0 from 9' $'2\t' $'3\tstruct Point {' $'4\t  var x = 1' $'5\t}' $'6\t' $'7\tfunc main() {' $'8\t  let point = Point()' $'9\t  print(Point())' $'10\t}')" "$report"
 check "edits without guards: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 1' '}' '' 'func main() {' '  let point = Point()' '  print(Point())' '}')" "$(cat sample.swift)"
 
 printf '%s\n' 'a' 'b' 'c' 'd' > loose.txt
@@ -910,7 +915,7 @@ report=$(run $'@@ find around.txt +1\nthree')
 check "find with lines around a match" "$(printf '%s\n' '== around.txt' '2	two' '3	three' '4	four')" "$report"
 
 report=$(run $'@@ around.txt 2-4\nmiddle')
-check "lines around a match count as read: report" "around.txt: -2 from 5" "$report"
+check "lines around a match count as read: report" "$(printf '%s\n' 'around.txt: -2 from 5' $'1\tone' $'2\tmiddle' $'3\tfive' $'4\tsix')" "$report"
 check "lines around a match count as read: file" "$(printf '%s\n' 'one' 'middle' 'five' 'six')" "$(cat around.txt)"
 
 printf '%s\n' 'one' 'two' 'three' 'four' 'five' 'six' > around.txt
@@ -928,7 +933,7 @@ report=$(run <<'EOF'
   var z = 0.0
 EOF
 )
-check "swap of lines: report" "sample.swift: +1 from 6" "$report"
+check "swap of lines: report" "$(printf '%s\n' 'sample.swift: +1 from 6' $'2\t' $'3\tstruct Point {' $'4\t  var x = 0.0' $'5\t  var y = 0.0' $'6\t  var z = 0.0' $'7\t}' $'8\t')" "$report"
 check "swap of lines: file" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0.0' '  var y = 0.0' '  var z = 0.0' '}' '' 'func main() {' '  print(Point())' '}')" "$(cat sample.swift)"
 
 fixture sample.swift
@@ -937,7 +942,7 @@ check "swap of lines with nothing to put in: file" "$(printf '%s\n' 'import Foun
 
 printf '%s\n' 'a' 'b' 'c' > never.txt
 report=$(run $'@@ never.txt swap\nb\n@@ with\nB')
-check "swap of lines in a file never read: report" "ok" "$report"
+check "swap of lines in a file never read: report" "$(printf '%s\n' 'never.txt:' $'1\ta' $'2\tB' $'3\tc')" "$report"
 check "swap of lines in a file never read: file" "$(printf '%s\n' 'a' 'B' 'c')" "$(cat never.txt)"
 
 fixture sample.swift
@@ -966,7 +971,7 @@ report=$(run '@@ sample.swift swap')
 check "swap with no lines: message" "sample.swift: swap takes the lines to find under it, then @@ with and the lines to put in their place" "$report"
 
 report=$(run $'@@ sample.swift swap\n  var x = 0\n  var y = 0\n@@ with\n  var x = 1\n@@ 4 var x\n  var x = 2')
-check "swap of lines over a numbered edit: message" "sample.swift: swap overlaps 4" "$report"
+check "swap of lines over a numbered edit: message" "$(printf '%s\n' 'sample.swift: swap overlaps 4' "$(held 1 2)")" "$report"
 
 printf '%s\n' 'a' 'b' > swap
 run '@@ read swap' > /dev/null
@@ -999,24 +1004,31 @@ check "a write ignores the line break at the end" "$(printf '%s\n' 'x' '|')" "$(
 
 fixture sample.swift
 report=$(run $'@@ sample.swift swap\nvar x = 0\n  var y = 0\n@@ with\nvar x = 1\n  var y = 1')
-check "swap from inside a line: report" "ok" "$report"
+check "swap from inside a line: report" "$(printf '%s\n' 'sample.swift:' $'2\t' $'3\tstruct Point {' $'4\t  var x = 1' $'5\t  var y = 1' $'6\t}' $'7\t')" "$report"
 check "swap from inside a line keeps the indentation" "$(printf '%s\n' '  var x = 1' '  var y = 1')" "$(sed -n 4,5p sample.swift)"
 
 report=$(run $'@@ sample.swift swap\nfunc main() {\n  print(\n@@ with\nfunc main() {\n  debugPrint(')
-check "swap that stops inside a line: report" 'sample.swift:9 keeps "Point())" after the swap' "$report"
+check "swap that stops inside a line: report" "$(printf '%s\n' 'sample.swift:' $'6\t}' $'7\t' $'8\tfunc main() {' $'9\t  debugPrint(Point())' $'10\t}')" "$report"
 check "swap that stops inside a line: file" "  debugPrint(Point())" "$(sed -n 9p sample.swift)"
 
 fixture sample.swift
 report=$(run $'@@ sample.swift swap\nPoint()\n@@ with\nPoint(x: 1)')
-check "swap of one line inside a line: report" "$(printf '%s\n' 'sample.swift:9 keeps "print(" before the swap' 'sample.swift:9 keeps ")" after the swap')" "$report"
+check "swap of one line inside a line: report" "$(printf '%s\n' 'sample.swift:' $'7\t' $'8\tfunc main() {' $'9\t  print(Point(x: 1))' $'10\t}')" "$report"
 check "swap of one line inside a line: file" "  print(Point(x: 1))" "$(sed -n 9p sample.swift)"
 
 run $'@@ sample.swift swap\n Foundation' > /dev/null
 check "swap with nothing to put in, inside a line" "$(printf '%s\n' 'import' '')" "$(sed -n 1,2p sample.swift)"
 
 report=$(run $'@@ sample.swift swap\nstruct Point {\n')
-check "swap that ends in a blank line: status" 1 $?
-check "swap that ends in a blank line: message" 'sample.swift: swap matches 1 of its 2 lines from line 3, then line 4 is "var x = 0" where it has ""' "$report"
+check "a final line break under a swap, text below: report" "$(printf '%s\n' 'sample.swift: -1 from 4' $'1\timport' $'2\t' $'3\t  var x = 0' $'4\t  var y = 0')" "$report"
+check "a final line break under a swap, text below: file" "$(printf '%s\n' 'import' '' '  var x = 0')" "$(sed -n 1,3p sample.swift)"
+
+fixture sample.swift
+run $'@@ sample.swift swap\nimport Foundation\n' > /dev/null
+check "a final line break under a swap, a blank line below" "$(printf '%s\n' 'struct Point {')" "$(sed -n 1p sample.swift)"
+
+report=$(run $'@@ sample.swift swap\nstruct Nowhere {\n')
+check "a final line break under a swap that fits nowhere: message" 'sample.swift: no line holds "struct Nowhere {", swap'"'"'s one line' "$report"
 
 printf '%s\n' 'aa ab aa' > pair.txt
 report=$(run $'@@ pair.txt swap\naa\n@@ with\nb')
@@ -1025,15 +1037,14 @@ check "swap of one line there twice on a line: message" "pair.txt: swap's lines 
 printf '%s\n' 'one two' 'three' > part.txt
 run $'@@ part.txt swap\ntwo\n@@ with\n2' > /dev/null
 report=$(run $'@@ part.txt 1\nx')
-check "a line a swap kept part of stays unread: status" 1 $?
-check "a line a swap kept part of stays unread: message" "part.txt:1 was not read" "$report"
+check "a line a swap kept part of counts as read once its seam prints it" "$(printf '%s\n' 'x' 'three')" "$(cat part.txt)"
 
 fixture sample.swift
 run $'@@ sample.swift 1+\n// a\n// b' > /dev/null
 before=$(cat sample.swift)
-report=$(run $'@@ sample.swift 4-5\nx')
+report=$(run $'@@ sample.swift 8-9\nx')
 check "unguarded edit below moved lines: status" 1 $?
-check "unguarded edit below moved lines: message" "sample.swift:4 needs guards or a new read: its number has not been shown since lines moved" "$report"
+check "unguarded edit below moved lines: message" "sample.swift:8 needs guards or a new read: its number has not been shown since lines moved" "$report"
 check "unguarded edit below moved lines: file untouched" "$before" "$(cat sample.swift)"
 
 run $'@@ sample.swift 6-7 var x ... var y\n  var p = 0' > /dev/null
@@ -1057,9 +1068,138 @@ check "unguarded edit of inserted lines" "  var a = 1" "$(sed -n 4p sample.swift
 
 fixture sample.swift
 run $'@@ sample.swift swap\n  var x = 0\n@@ with\n  var x = 1' > /dev/null
-report=$(run $'@@ sample.swift 4\n  var x = 2')
-check "unguarded edit of swapped lines: status" 1 $?
-check "unguarded edit of swapped lines: message" "sample.swift:4 needs guards or a new read: its number has not been shown since lines moved" "$report"
+run $'@@ sample.swift 4\n  var x = 2' > /dev/null
+check "unguarded edit of a line a swap's seam printed" "  var x = 2" "$(sed -n 4p sample.swift)"
+
+fixture sample.swift
+run $'@@ sample.swift swap\n  var x = 0\n@@ with\n  var a = 1\n  var b = 1\n  var c = 1\n  var d = 1\n  var e = 1' > /dev/null
+report=$(run $'@@ sample.swift 6\n  var c = 2')
+check "unguarded edit of a swapped line the seam left out: status" 1 $?
+check "unguarded edit of a swapped line the seam left out: message" "sample.swift:6 needs guards or a new read: its number has not been shown since lines moved" "$report"
+
+fixture sample.swift
+report=$(run $'@@ sample.swift 1\nimport AppKit\n@@ 5\n  var y = 1')
+check "seams that touch print each line once" "$(printf '%s\n' 'sample.swift:' $'1\timport AppKit' $'2\t' $'3\tstruct Point {' $'4\t  var x = 0' $'5\t  var y = 1' $'6\t}' $'7\t')" "$report"
+
+fixture sample.swift
+report=$(run $'@@ sample.swift 4\n  var a = 0\n  var b = 0\n  var c = 0\n  var d = 0\n  var e = 0')
+check "a seam of 5 written lines" "$(printf '%s\n' 'sample.swift: +4 from 5' $'2\t' $'3\tstruct Point {' $'4\t  var a = 0' $'5\t  var b = 0' '...' $'7\t  var d = 0' $'8\t  var e = 0' $'9\t  var y = 0' $'10\t}')" "$report"
+
+fixture sample.swift
+report=$(run '@@ sample.swift 4-5')
+check "a seam of a cut" "$(printf '%s\n' 'sample.swift: -2 from 6' $'2\t' $'3\tstruct Point {' $'4\t}' $'5\t')" "$report"
+
+fixture sample.swift
+report=$(run $'@@ sample.swift 9\n  print(1)')
+check "a seam of a replace that keeps the count" "$(printf '%s\n' 'sample.swift:' $'7\t' $'8\tfunc main() {' $'9\t  print(1)' $'10\t}')" "$report"
+
+long=$(printf 'x%.0s' $(seq 1 400))
+printf '%s\n' 'a' "$long" 'c' > long.txt
+report=$(run $'@@ long.txt swap\na\n@@ with\nA')
+check "a seam cuts a long line" "$(printf '%s\n' 'long.txt:' $'1\tA' "2	${long:0:300}..." $'3\tc')" "$report"
+report=$(run $'@@ long.txt 2\ny')
+check "a line a seam cut stays unread" "long.txt:2 was not read" "$report"
+
+mkdir -p seams
+for number in $(seq -w 1 70); do printf '%s\n' 'a' 'b' > "seams/$number.txt"; done
+report=$(run $'@@ find seams\n@@ % 0+\ntop')
+check "seams stop at 200 lines" "... 4 more edits not shown" "$(tail -1 <<< "$report")"
+check "seams stop at 200 lines: every file edited" "70" "$(cat seams/*.txt | grep -c '^top$')"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+threeSwaps=$'@@ hold.txt swap\none\n@@ with\nONE\n@@ swap\ntw0\n@@ with\nTWO\n@@ swap\nthree\n@@ with\nTHREE'
+report=$(run "$threeSwaps")
+check "held: status" 1 $?
+check "held: message" "$(printf '%s\n' 'hold.txt: no line holds "tw0", swap'"'"'s one line' "$(held 2 3)")" "$report"
+check "held: file untouched" "$(printf '%s\n' 'one' 'two' 'three' 'four' 'five')" "$(cat hold.txt)"
+run $'@@ again\n@@ hold.txt swap\ntwo\n@@ with\nTWO' > /dev/null
+check "again runs the held edits with the corrected one" "$(printf '%s\n' 'ONE' 'TWO' 'THREE' 'four' 'five')" "$(cat hold.txt)"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+report=$(as "" "$threeSwaps")
+minted=$(sed -n 's/.* held under key \([a-z0-9]*\): .*/\1/p' <<< "$report")
+check "held without a key names a key" "4" "${#minted}"
+as "$minted" $'@@ again\n@@ hold.txt swap\ntwo\n@@ with\nTWO' > /dev/null
+check "again under the key a refusal named" "$(printf '%s\n' 'ONE' 'TWO' 'THREE' 'four' 'five')" "$(cat hold.txt)"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+run "$threeSwaps" > /dev/null
+run '@@ read hold.txt' > /dev/null
+run $'@@ again\n@@ hold.txt swap\ntwo\n@@ with\nTWO' > /dev/null
+check "a read leaves the held edits" "$(printf '%s\n' 'ONE' 'TWO' 'THREE' 'four' 'five')" "$(cat hold.txt)"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+run "$threeSwaps" > /dev/null
+run $'@@ hold.txt $+\nsix' > /dev/null
+report=$(run '@@ again')
+check "an edit call drops the held edits" "@@ again has no held edits: it follows a refused call under your key" "$report"
+
+check "again with no key" "@@ again needs your key" "$(as "" '@@ again')"
+fresh=$(as "" '@@ read seed.txt' | head -1)
+check "again under a key that holds nothing" "@@ again has no held edits: it follows a refused call under your key" "$(as "${fresh#key }" '@@ again')"
+check "again after another header" "spec line 2: again goes first in its spec" "$(run $'@@ read hold.txt\n@@ again')"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+run $'@@ hold.txt swap\none\n@@ with\nONE\n@@ swap\ntw0\n@@ with\nTWO\n@@ swap\nthr3e\n@@ with\nTHREE' > /dev/null
+report=$(run $'@@ again\n@@ hold.txt swap\ntwo\n@@ with\nTWO\n@@ swap\nthr3e\n@@ with\nTHREE')
+check "a refused again holds what passed" "$(printf '%s\n' 'hold.txt: no line holds "thr3e", swap'"'"'s one line' "$(held 2 3)")" "$report"
+run $'@@ again\n@@ hold.txt swap\nthree\n@@ with\nTHREE' > /dev/null
+check "a second again finishes the job" "$(printf '%s\n' 'ONE' 'TWO' 'THREE' 'four' 'five')" "$(cat hold.txt)"
+
+report=$(run $'@@ hold.txt swap\nnope\n@@ with\nz')
+check "a call with every edit refused holds nothing" 'hold.txt: no line holds "nope", swap'"'"'s one line' "$report"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+report=$(run $'@@ missing.txt swap\nx\n@@ with\ny\n@@ hold.txt swap\none\n@@ with\nONE')
+check "a file that cannot be read refuses its edits" "$(printf '%s\n' 'missing.txt: cannot read' "$(held 1 2)")" "$report"
+run '@@ again' > /dev/null
+check "again alone runs the held edits" "ONE" "$(head -1 hold.txt)"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+report=$(run $'@@ hold.txt swap\none\ntwo\n@@ with\nX\n@@ swap\ntwo\n@@ with\nY')
+check "of two edits that overlap the later is refused" "$(printf '%s\n' 'hold.txt: swap overlaps swap' "$(held 1 2)")" "$report"
+run '@@ again' > /dev/null
+check "of two edits that overlap the earlier is held" "$(printf '%s\n' 'X' 'three' 'four' 'five')" "$(cat hold.txt)"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+run $'@@ find hold.txt\none\n@@ % :~\none\nuno\n@@ hold.txt swap\nnope\n@@ with\nz' > /dev/null
+printf '%s\n' 'won' 'two' 'three' 'four' 'five' > hold.txt
+report=$(run '@@ again')
+check "a held :~ checks its find again" "hold.txt:1 changed since the find; find again" "$report"
+
+printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
+run '@@ read hold.txt' > /dev/null
+run $'@@ hold.txt 2\nTWO\n@@ swap\nnope\n@@ with\nz' > /dev/null
+run '@@ again' > /dev/null
+check "a held numbered edit keeps its numbers" "TWO" "$(sed -n 2p hold.txt)"
+
+gapFile() {
+  printf '%s\n' 'func a() {' '  one' '  two' '}' '' 'func b() {' '  three' '}' > gap.swift
+}
+
+gapFile
+report=$(run $'@@ gap.swift swap\nfunc a() {\n@@ ...\n}\n@@ with\nfunc a() {}')
+check "a gap replaces a function: report" "$(printf '%s\n' 'gap.swift: -3 from 5' 'gap.swift: @@ ... took lines 2-3' $'1\tfunc a() {}' $'2\t' $'3\tfunc b() {')" "$report"
+check "a gap takes the nearer place below" "$(printf '%s\n' 'func a() {}' '' 'func b() {' '  three' '}')" "$(cat gap.swift)"
+
+gapFile
+run $'@@ gap.swift swap\nfunc a() {\n@@ ...\n}' > /dev/null
+check "a gap with no with removes a function" "$(printf '%s\n' '' 'func b() {' '  three' '}')" "$(cat gap.swift)"
+
+gapFile
+report=$(run $'@@ gap.swift swap\n  one\n@@ ...\n  two\n@@ with\n  both')
+check "a gap between lines that touch" "gap.swift: @@ ... took no lines" "$(sed -n 2p <<< "$report")"
+
+gapFile
+check "lines above a gap there twice" "gap.swift: the lines above swap's @@ ... are there 2 times, first at lines 4 and 8; give more of them" "$(run $'@@ gap.swift swap\n}\n@@ ...\nfunc b() {')"
+check "nothing below a gap fits" 'gap.swift: swap'"'"'s lines above @@ ... are at line 6, and nothing below fits the lines under it, the first of which is "nothing"' "$(run $'@@ gap.swift swap\nfunc b() {\n@@ ...\nnothing')"
+check "two gaps" "spec line 5: swap takes one @@ ..." "$(run $'@@ gap.swift swap\na\n@@ ...\nb\n@@ ...\nc')"
+check "a gap with nothing above it" "spec line 2: swap needs a line above its @@ ... and one below it" "$(run $'@@ gap.swift swap\n@@ ...\nb')"
+check "a gap with nothing below it" "gap.swift: swap needs a line above its @@ ... and one below it" "$(run $'@@ gap.swift swap\na\n@@ ...\n')"
+check "a gap under with" "spec line 5: @@ ... goes between the lines of a swap" "$(run $'@@ gap.swift swap\na\n@@ with\nb\n@@ ...\nc')"
+check "a gap under a numbered header" "spec line 3: @@ ... goes between the lines of a swap" "$(run $'@@ gap.swift 1\na\n@@ ...\nb')"
+run $'@@ gap.swift swap\nfunc b() {\n@@ with\n\\@@ ...' > /dev/null
+check "a text line \\@@ ... is written @@ ..." "@@ ..." "$(sed -n 6p gap.swift)"
 
 calls() {
   mkdir -p calls
@@ -1110,7 +1250,7 @@ printf 'a\n' > ends/1.txt
 printf 'b\n' > ends/2.txt
 printf 'c\n' > ends/3.txt
 report=$(run $'@@ find ends\n@@ % 0+\n// top\n@@ % $+\n// end')
-check "% 0+ and % \$+ after a listing: report" "$(printf '%s\n' '== ends/1.txt (1 line)' '== ends/2.txt (1 line)' '== ends/3.txt (1 line)' 'ends/1.txt: +1 from 1' 'ends/2.txt: +1 from 1' 'ends/3.txt: +1 from 1')" "$report"
+check "% 0+ and % \$+ after a listing: report" "$(printf '%s\n' '== ends/1.txt (1 line)' '== ends/2.txt (1 line)' '== ends/3.txt (1 line)' 'ends/1.txt: +1 from 1' $'1\t// top' $'2\ta' $'3\t// end' 'ends/2.txt: +1 from 1' $'1\t// top' $'2\tb' $'3\t// end' 'ends/3.txt: +1 from 1' $'1\t// top' $'2\tc' $'3\t// end')" "$report"
 check "% 0+ and % \$+ after a listing: files" "$(printf '%s\n' '// top' 'a' '// end' '// top' 'b' '// end' '// top' 'c' '// end')" "$(cat ends/1.txt ends/2.txt ends/3.txt)"
 
 run $'@@ find ends\n// end\n@@ % 0+\n// first\n@@ % $+\n// last' > /dev/null
@@ -1118,13 +1258,14 @@ check "% 0+ and % \$+ after a find with text" "$(printf '%s\n' '// first' '// to
 
 run '@@ find ends' > /dev/null
 report=$(run $'@@ % $+\n// later')
-check "% after a listing in an earlier call" "% is find in ends: 3 files" "$report"
+check "% after a listing in an earlier call" "% is find in ends: 3 files" "$(head -1 <<< "$report")"
+check "% after a listing in an earlier call: seams" "$(printf '%s\n' 'ends/1.txt:' $'4\t// end' $'5\t// last' $'6\t// later')" "$(sed -n 2,5p <<< "$report")"
 
 printf 'a\n' > append1.txt
 printf 'a' > append2.txt
 : > append3.txt
 report=$(run $'@@ append1.txt $+\nz')
-check "\$+ says ok" "ok" "$report"
+check "\$+ prints its seam" "$(printf '%s\n' 'append1.txt:' $'1\ta' $'2\tz')" "$report"
 check "\$+ on a file with a final line break" "$(printf '%s\n' 'a' 'z' '|')" "$(cat append1.txt; echo '|')"
 run $'@@ append2.txt $+\nz' > /dev/null
 check "\$+ on a file without a final line break" "$(printf 'a\nz|')" "$(cat append2.txt; echo '|')"
