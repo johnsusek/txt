@@ -37,7 +37,7 @@ text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #1f2328 
 <path class="other" d="M456 119h113.9a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-113.9z"/>
 <text x="581.9" y="126" dy="0.35em">463<tspan class="delta" dx="6">+54%</tspan></text>
 <path class="other" d="M456 147h131a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131z"/>
-<text x="599" y="154" dy="0.35em">530<tspan class="delta" dx="6">+77%</tspan></text>
+<text x="599" y="154" dy="0.35em">530<tspan class="delta" dx="6">+76%</tspan></text>
 <text class="head" x="700" y="13">Calls per edit<tspan class="note"> (mean)</tspan></text>
 <line class="axis" x1="700" y1="31" x2="700" y2="165"/>
 <path class="txt" d="M700 35h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
