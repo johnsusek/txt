@@ -1401,6 +1401,10 @@ call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc
 check "an edit in more folders than the soft limit on open files" false "$( (ulimit -S -n 64; "$tool" <<< "$call") | jq '.result.isError')"
 check "an edit in more folders than the soft limit on open files: file" "omega" "$(cat wide/120/file.txt)"
 
+printf '%s\n' 'a' '' 'b' > blank.txt
+report=$(run $'@@ find/ blank.txt\n^\\s*$')
+check "find/ with a regex that matches empty text" "$(printf '%s\n' '== blank.txt' $'2\t')" "$report"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

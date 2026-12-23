@@ -98,12 +98,13 @@ static bool parseLines(const std::string& token, Range& range) {
   return range.first > 0 && range.second >= range.first;
 }
 
+// A swap's regex may not match empty text, which it would put its new text beside on every line; a find's may, since it replaces nothing.
 // The search can throw too: a regex that takes too many steps is only found out when it runs.
-static bool compile(const std::string& text, std::regex& pattern, std::string& error) {
+static bool compile(const std::string& text, bool swaps, std::regex& pattern, std::string& error) {
   try {
     pattern = std::regex(text);
 
-    if (std::regex_search(std::string(), pattern)) error = "regex matches empty text";
+    if (swaps && std::regex_search(std::string(), pattern)) error = "regex matches empty text";
   } catch (const std::regex_error& failure) {
     error = std::string("has a bad regex: ") + failure.what();
   }
@@ -246,7 +247,7 @@ static bool checkSwap(const std::string& path, Edit& edit, std::string& error) {
     return false;
   }
 
-  if (edit.regex && !compile(edit.body[0], edit.pattern, error)) error = path + ": " + edit.label + " " + error;
+  if (edit.regex && !compile(edit.body[0], true, edit.pattern, error)) error = path + ": " + edit.label + " " + error;
 
   return error.empty();
 }
@@ -270,7 +271,7 @@ static bool checkFind(Query& query, std::vector<std::string>& body, std::string&
 
   query.text = body[0];
 
-  if (query.regex && !compile(query.text, query.pattern, error)) error = "find " + error;
+  if (query.regex && !compile(query.text, false, query.pattern, error)) error = "find " + error;
 
   return error.empty();
 }
