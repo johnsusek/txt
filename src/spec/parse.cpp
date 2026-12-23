@@ -445,7 +445,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     if (verb == "write") {
       target = Target::write;
 
-      if (rest.empty()) return fail("write needs a file");
+      if (rest.empty() || rest == "%") return fail("write needs a file");
 
       FileEdits& file = entry(rest);
 

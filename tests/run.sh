@@ -1347,6 +1347,10 @@ check "a header with no path after a find" "spec line 7: no file named yet" "$re
 report=$(run $'@@ write third.txt\nbody\n@@ $+\nmore')
 check "a header with no path after a write" "third.txt is both written and edited" "$report"
 
+report=$(run $'@@ find first.txt\nONE\n@@ write %\nnew')
+check "write to %" "spec line 3: write needs a file" "$report"
+check "write to %: file untouched" "$(printf '%s\n' 'ONE' 'two')" "$(cat first.txt)"
+
 # One link that leads nowhere among 40 files: the walk has to pass it and still give every file.
 mkdir -p linked
 
