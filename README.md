@@ -31,6 +31,21 @@ A fresh agent ran twice, 12 tasks holding 39 text replacements, pulled from real
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463; mcp-text-editor 5.43 s and 530."></picture>
 
+## Tools `txt` replaces
+
+| Tool | Header |
+|---|---|
+| `cat`, `head`, `tail`, `sed -n N,Mp` | `read`, whole or by line range |
+| `grep`, `rg` | `find` with a text line, or `find/` for a regex |
+| `ls`, `find -name`, `fd` | `find` with no text line |
+| `ctags`-style lookups of what a file holds | `read PATH outline` |
+| `sed -i`, `awk`, `perl -pi`, Python scripts that rewrite a file | `swap`, `N-M`, `*~` |
+| `sd`, `fastmod`, `find \| xargs sed -i` | `find`, then `% *~` |
+| Heredoc writes, `echo >>`, `tee` | `write`, `$+` |
+| `patch`, Codex's `apply_patch` | Edits to many files in one call, all or nothing |
+
+The same headers stand in for Claude Code's Read, Edit, Write, Grep and Glob, and for other editing MCP servers such as the filesystem server and mcp-text-editor.
+
 ## Requirements
 
 - macOS 11 or later, or Linux on x86_64 or arm64.
