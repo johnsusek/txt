@@ -1475,6 +1475,17 @@ run '@@ read ends.txt' > /dev/null
 run $'@@ ends.txt $+\nEND\n@@ 2+ two\nMID' > /dev/null
 check "\$+ goes after N+ of the last line" "$(printf '%s\n' one two MID END)" "$(cat ends.txt)"
 
+printf '%s\n' a b > 'Season 1 recap.txt'
+run '@@ read Season 1 recap.txt' > /dev/null
+run $'@@ Season 1 recap.txt 2 b\nX' > /dev/null
+check "an edit of a file whose name holds a number" "$(printf '%s\n' a X)" "$(cat 'Season 1 recap.txt')"
+
+printf '%s\n' n > notes
+printf '%s\n' a b > 'notes 2'
+check "a read of a file whose name ends in a number" "$(printf '%s\n' $'1\ta' $'2\tb')" "$(run '@@ read notes 2')"
+run $'@@ notes 2 swap\nb\n@@ with\nB' > /dev/null
+check "a swap of a file whose name ends in a number" "$(printf '%s\n' a B)" "$(cat 'notes 2')"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

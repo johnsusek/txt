@@ -1,6 +1,7 @@
 #include "spec/spec.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <istream>
 
 const char* instructions = R"(txt reads, searches and edits text files through one tool. Use it where you would otherwise write a sed, perl, awk or Python script, or make several edit calls in a row: one txt call holds any number of edits in any number of files, and nothing is written unless every one of them fits. To replace text you can quote, send `@@ PATH swap`, the old lines, `@@ with` and the new lines; that takes no read and no line numbers first. To see what a long file holds before reading part of it, send `@@ read PATH outline`.)";
@@ -163,63 +164,76 @@ static bool parseRange(std::string token, Edit& edit) {
   return first > 0 && edit.end >= first;
 }
 
-// An edit header is "[PATH] RANGE [FIRST [... LAST]]". Without PATH it keeps the file of the header before.
-static bool parseEdit(const std::string& header, std::string& path, Edit& edit, std::string& error) {
-  size_t position = 0;
+static bool exists(const std::string& path) {
+  std::error_code failure;
+  return path == "%" || std::filesystem::exists(path, failure);
+}
 
-  while (position < header.size()) {
-    size_t space = header.find(' ', position);
-    size_t stop = space == std::string::npos ? header.size() : space;
+// An edit header is "[PATH] RANGE [FIRST [... LAST]]". Without PATH it keeps the file of the header before. A PATH can hold a word
+// that reads as a range, as "Season 1 recap.txt 2" does, so of the words that do, the one after the longest PATH that exists is the range.
+static bool parseEdit(const std::string& header, std::string& path, Edit& edit, std::string& error) {
+  size_t position = std::string::npos;
+  size_t stop = 0;
+
+  for (size_t start = 0; start < header.size();) {
+    size_t space = header.find(' ', start);
+    size_t end = space == std::string::npos ? header.size() : space;
     Edit parsed;
 
     // "swap" is the header's last word, so a file of that name can still be edited by line number.
-    if (!parseRange(header.substr(position, stop - position), parsed) || (parsed.kind == Kind::swapBlock && stop < header.size())) {
-      position = stop + 1;
-      continue;
+    bool range = parseRange(header.substr(start, end - start), parsed) && (parsed.kind != Kind::swapBlock || end == header.size());
+
+    if (range && (position == std::string::npos || exists(trimmed(header.substr(0, start))))) {
+      position = start;
+      stop = end;
+      edit = parsed;
     }
 
-    edit = parsed;
-
-    if (position > 0) path = trimmed(header.substr(0, position));
-
-    std::string padded = " " + header.substr(stop) + " ";
-    size_t separator = padded.find(" ... ");
-    edit.guarded = !blank(padded);
-    edit.hasLastGuard = separator != std::string::npos;
-    edit.firstGuard = trimmed(padded.substr(0, separator));
-
-    if (edit.hasLastGuard) edit.lastGuard = trimmed(padded.substr(separator + 5));
-
-    bool unguarded = edit.kind == Kind::swap || edit.kind == Kind::swapAll || edit.kind == Kind::swapFound || edit.kind == Kind::append;
-    bool multiline = edit.kind == Kind::replace && edit.end > edit.start;
-    bool found = path == "%";
-    bool everyFile = edit.kind == Kind::swapAll || edit.kind == Kind::swapFound || edit.kind == Kind::append || (edit.kind == Kind::insert && edit.end == 0);
-
-    if (path.empty()) {
-      error = "no file named yet";
-    } else if (found && !everyFile) {
-      error = "% takes *~, :~, 0+ or $+";
-    } else if (!found && edit.kind == Kind::swapFound) {
-      error = ":~ takes % for its file";
-    } else if (unguarded && edit.guarded) {
-      error = edit.label + " takes no guard";
-    } else if (multiline && edit.guarded && !edit.hasLastGuard) {
-      error = edit.label + " takes its guards as FIRST ... LAST, with the three dots between them, or takes none";
-    } else if (!multiline && edit.hasLastGuard) {
-      error = edit.label + " takes one guard";
-    } else if (edit.kind == Kind::insert && edit.end == 0 && !edit.firstGuard.empty()) {
-      error = "0+ takes no guard";
-    }
-
-    return error.empty();
+    start = end + 1;
   }
 
-  error = "no line range";
-  return false;
+  if (position == std::string::npos) {
+    error = "no line range";
+    return false;
+  }
+
+  if (position > 0) path = trimmed(header.substr(0, position));
+
+  std::string padded = " " + header.substr(stop) + " ";
+  size_t separator = padded.find(" ... ");
+  edit.guarded = !blank(padded);
+  edit.hasLastGuard = separator != std::string::npos;
+  edit.firstGuard = trimmed(padded.substr(0, separator));
+
+  if (edit.hasLastGuard) edit.lastGuard = trimmed(padded.substr(separator + 5));
+
+  bool unguarded = edit.kind == Kind::swap || edit.kind == Kind::swapAll || edit.kind == Kind::swapFound || edit.kind == Kind::append;
+  bool multiline = edit.kind == Kind::replace && edit.end > edit.start;
+  bool found = path == "%";
+  bool everyFile = edit.kind == Kind::swapAll || edit.kind == Kind::swapFound || edit.kind == Kind::append || (edit.kind == Kind::insert && edit.end == 0);
+
+  if (path.empty()) {
+    error = "no file named yet";
+  } else if (found && !everyFile) {
+    error = "% takes *~, :~, 0+ or $+";
+  } else if (!found && edit.kind == Kind::swapFound) {
+    error = ":~ takes % for its file";
+  } else if (unguarded && edit.guarded) {
+    error = edit.label + " takes no guard";
+  } else if (multiline && edit.guarded && !edit.hasLastGuard) {
+    error = edit.label + " takes its guards as FIRST ... LAST, with the three dots between them, or takes none";
+  } else if (!multiline && edit.hasLastGuard) {
+    error = edit.label + " takes one guard";
+  } else if (edit.kind == Kind::insert && edit.end == 0 && !edit.firstGuard.empty()) {
+    error = "0+ takes no guard";
+  }
+
+  return error.empty();
 }
 
 // A read header is "PATH [N-M]... [outline]". The word and the ranges come off its end, so the path before them can hold spaces,
-// and a file named outline can still be read, since a header that holds nothing else names the file.
+// and a file named outline can still be read, since a header that holds nothing else names the file. A path can end in a word
+// that reads as a range, as "part 2" does, so the ranges stop at the longest path that exists.
 static bool parseRead(std::string rest, Query& query, std::string& error) {
   Range range;
 
@@ -228,7 +242,7 @@ static bool parseRead(std::string rest, Query& query, std::string& error) {
     rest = trimmed(rest.substr(0, rest.size() - 8));
   }
 
-  for (size_t space = rest.rfind(' '); space != std::string::npos && parseLines(rest.substr(space + 1), range); space = rest.rfind(' ')) {
+  for (size_t space = rest.rfind(' '); !exists(rest) && space != std::string::npos && parseLines(rest.substr(space + 1), range); space = rest.rfind(' ')) {
     query.read.ranges.insert(query.read.ranges.begin(), range);
     rest = trimmed(rest.substr(0, space));
   }
