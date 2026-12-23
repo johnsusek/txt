@@ -1372,6 +1372,15 @@ report=$(run '@@ find deep')
 check "a find over a folder it cannot list: status" 1 $?
 check "a find over a folder it cannot list: message" 1 "$(grep -c 'cannot list' <<< "$report")"
 
+printf 'left right\n' > exchange.txt
+report=$(run $'@@ exchange.txt *~\nleft\nright\n@@ *~\nright\nleft')
+check "two *~ each read the file as it was: report" "exchange.txt: 1 swapped, 1 swapped" "$report"
+check "two *~ each read the file as it was: file" "right left" "$(cat exchange.txt)"
+
+report=$(run $'@@ exchange.txt *~\nright\nA\n@@ *~\nght l\nB')
+check "two *~ on the same text: status" 1 $?
+check "two *~ on the same text: message" "$(printf '%s\n' 'exchange.txt:1 *~ "ght l" overlaps *~ "right"' "$(held 1 2)")" "$report"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

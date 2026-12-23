@@ -8,10 +8,11 @@
 #include <cstdint>
 #include <iosfwd>
 
-struct Swapped {
-  std::string line;
-  size_t count = 0;
-  bool empty = false;
+// One place on a line that holds a swap's old text, and the text that goes there.
+struct Hit {
+  size_t position;
+  size_t length;
+  std::string text;
 };
 
 // The lines one edit wrote, by their numbers after the call. An edit that only removed lines has a count of 0 and the number of the line that now follows the cut.
@@ -20,8 +21,8 @@ struct Written {
   size_t count;
 };
 
-// The line with every match of a swap's old text replaced, and how many there were.
-Swapped swapLine(const Edit& edit, const std::string& line);
+// Every place on the line that holds a swap's old text, left to right.
+std::vector<Hit> swapHits(const Edit& edit, const std::string& line);
 
 // Puts % edits on the files their find matched and gathers each file's edits into one entry. earlier holds the key's find from before this call,
 // which % with no find before it in the spec stands for; it is null without a key.

@@ -50,14 +50,14 @@ static void checkGuard(const std::string& path, const Document& document, size_t
 
 // A swap's old text is its guard: it has to sit on the line exactly once.
 static void checkSwap(const std::string& path, const Document& document, const Edit& edit, std::vector<std::string>& errors) {
-  auto count = [&](const std::string& line) { return edit.regex ? swapLine(edit, line).count : occurrences(line, edit.body[0]); };
+  auto count = [&](const std::string& line) { return edit.regex ? swapHits(edit, line).size() : occurrences(line, edit.body[0]); };
   const std::string& old = edit.body[0];
   const std::string& line = document.lines[edit.start - 1];
   std::string message = path + ":" + std::to_string(edit.start);
   size_t found = count(line);
 
   if (found == 1) {
-    if (edit.regex && swapLine(edit, line).empty) errors.push_back(message + " regex matches empty text");
+    if (edit.regex && swapHits(edit, line)[0].length == 0) errors.push_back(message + " regex matches empty text");
 
     return;
   }

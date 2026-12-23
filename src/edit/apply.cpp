@@ -1,65 +1,129 @@
 #include "edit/edit.hpp"
 #include "seen/seen.hpp"
 
-Swapped swapLine(const Edit& edit, const std::string& line) {
-  Swapped result;
+#include <algorithm>
+
+std::vector<Hit> swapHits(const Edit& edit, const std::string& line) {
+  std::vector<Hit> hits;
   std::string replacement = edit.body.size() > 1 ? edit.body[1] : "";
 
   if (edit.regex) {
     for (std::sregex_iterator match(line.begin(), line.end(), edit.pattern), last; match != last; ++match) {
-      result.count++;
-      result.empty = result.empty || match->length() == 0;
+      hits.push_back({static_cast<size_t>(match->position()), static_cast<size_t>(match->length()), match->format(replacement)});
     }
 
-    result.line = std::regex_replace(line, edit.pattern, replacement);
-    return result;
+    return hits;
   }
 
   const std::string& old = edit.body[0];
-  size_t position = 0;
 
-  for (size_t hit = line.find(old); hit != std::string::npos; hit = line.find(old, position)) {
-    result.line.append(line, position, hit - position);
-    result.line += replacement;
-    position = hit + old.size();
-    result.count++;
+  for (size_t position = line.find(old); position != std::string::npos; position = line.find(old, position + old.size())) {
+    hits.push_back({position, old.size(), replacement});
   }
 
-  result.line.append(line, position, std::string::npos);
+  return hits;
+}
+
+static std::string spliced(const std::string& line, const std::vector<Hit>& hits) {
+  std::string result;
+  size_t position = 0;
+
+  for (const Hit& hit : hits) {
+    result.append(line, position, hit.position - position);
+    result += hit.text;
+    position = hit.position + hit.length;
+  }
+
+  result.append(line, position, std::string::npos);
   return result;
 }
 
-// Runs one *~ over the lines no numbered edit owns. A replaced range keeps the text its edit gives it, and a line N~ also changes is a clash.
-static void swapEverywhere(const FileEdits& file, const Edit& edit, const std::vector<const Edit*>& owner, std::vector<std::string>& lines, std::string& report, std::vector<std::string>& errors) {
+// One *~ of a file, with how many places it has changed so far and whether it has been refused.
+struct Sweep {
+  const Edit* edit;
   size_t total = 0;
+  bool refused = false;
+};
+
+// Runs every *~ of a file over the lines no numbered edit owns. Each reads the lines as they were before the call, so one never changes
+// what another put in, and two that take the same text on a line clash. A replaced range keeps the text its edit gives it, and a line N~ also changes is a clash.
+static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>& owner, std::vector<std::string>& lines, std::string& report, std::vector<std::string>& errors, std::vector<size_t>& refused) {
+  std::vector<Sweep> sweeps;
+
+  for (const Edit& edit : file.edits) {
+    if (edit.kind == Kind::swapAll) sweeps.push_back({&edit});
+  }
+
+  auto refuse = [&](Sweep& sweep, const std::string& message) {
+    errors.push_back(message);
+    refused.push_back(sweep.edit->header);
+    sweep.refused = true;
+  };
 
   for (size_t index = 0; index < lines.size(); index++) {
     if (owner[index] && owner[index]->kind == Kind::replace) continue;
 
-    Swapped result = swapLine(edit, lines[index]);
+    std::string place = file.path + ":" + std::to_string(index + 1);
+    std::vector<Hit> taken;
+    std::vector<const Sweep*> takers;
 
-    if (result.count == 0) continue;
+    for (Sweep& sweep : sweeps) {
+      if (sweep.refused) continue;
 
-    if (owner[index]) {
-      errors.push_back(file.path + ": " + edit.label + " overlaps " + owner[index]->label);
-      return;
+      const Edit& edit = *sweep.edit;
+      std::vector<Hit> hits;
+
+      try {
+        hits = swapHits(edit, lines[index]);
+      } catch (const std::regex_error& failure) {
+        refuse(sweep, file.path + ": " + edit.label + " regex failed: " + failure.what());
+        continue;
+      }
+
+      if (hits.empty()) continue;
+
+      if (owner[index]) {
+        refuse(sweep, file.path + ": " + edit.label + " overlaps " + owner[index]->label);
+        continue;
+      }
+
+      if (std::any_of(hits.begin(), hits.end(), [](const Hit& hit) { return hit.length == 0; })) {
+        refuse(sweep, place + " regex matches empty text");
+        continue;
+      }
+
+      // Hits of one *~ never overlap each other, so only those of the ones before it are checked.
+      auto clash = std::find_if(taken.begin(), taken.end(), [&](const Hit& other) {
+        return std::any_of(hits.begin(), hits.end(), [&](const Hit& hit) { return hit.position < other.position + other.length && other.position < hit.position + hit.length; });
+      });
+
+      if (clash != taken.end()) {
+        const Edit& other = *takers[clash - taken.begin()]->edit;
+        refuse(sweep, place + " " + edit.label + " \"" + edit.body[0] + "\" overlaps " + other.label + " \"" + other.body[0] + "\"");
+        continue;
+      }
+
+      sweep.total += hits.size();
+      taken.insert(taken.end(), hits.begin(), hits.end());
+      takers.insert(takers.end(), hits.size(), &sweep);
     }
 
-    if (result.empty) {
-      errors.push_back(file.path + ":" + std::to_string(index + 1) + " regex matches empty text");
-      return;
+    if (taken.empty()) continue;
+
+    std::sort(taken.begin(), taken.end(), [](const Hit& left, const Hit& right) { return left.position < right.position; });
+    lines[index] = spliced(lines[index], taken);
+  }
+
+  for (Sweep& sweep : sweeps) {
+    if (sweep.refused) continue;
+
+    if (sweep.total == 0) {
+      refuse(sweep, file.path + " lacks \"" + sweep.edit->body[0] + "\"");
+      continue;
     }
 
-    lines[index] = result.line;
-    total += result.count;
+    report += (report.empty() ? "" : ", ") + std::to_string(sweep.total) + " swapped";
   }
-
-  if (total == 0) {
-    errors.push_back(file.path + " lacks \"" + edit.body[0] + "\"");
-    return;
-  }
-
-  report += (report.empty() ? "" : ", ") + std::to_string(total) + " swapped";
 }
 
 std::string apply(const FileEdits& file, Document& document, Record& record, std::vector<Written>& written, std::vector<std::string>& errors, std::vector<size_t>& refused) {
@@ -81,19 +145,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     }
   }
 
-  for (const Edit& edit : file.edits) {
-    if (edit.kind != Kind::swapAll) continue;
-
-    size_t before = errors.size();
-
-    try {
-      swapEverywhere(file, edit, owner, lines, report, errors);
-    } catch (const std::regex_error& failure) {
-      errors.push_back(file.path + ": " + edit.label + " regex failed: " + failure.what());
-    }
-
-    if (errors.size() > before) refused.push_back(edit.header);
-  }
+  swapEverywhere(file, owner, lines, report, errors, refused);
 
   // A kept line stays read or unread as it was, under the hash of what it now holds, so a line a swap changed counts as read only if it was read before.
   // It stays placed only while the edits above it have left the count of lines as it was.
@@ -112,7 +164,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     next = edit.end + 1;
 
     if (edit.kind == Kind::swap) {
-      lines[edit.start - 1] = swapLine(edit, document.lines[edit.start - 1]).line;
+      lines[edit.start - 1] = spliced(document.lines[edit.start - 1], swapHits(edit, document.lines[edit.start - 1]));
       keep(edit.start);
       continue;
     }
