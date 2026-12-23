@@ -1,0 +1,138 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  release: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  macos:
+    runs-on: macos-26
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          make -j4 out=build/arm64 flags="-arch arm64"
+          make -j4 out=build/x86_64 flags="-arch x86_64"
+          lipo -create -output build/txt build/arm64/txt build/x86_64/txt
+          strip build/txt
+
+      - name: Sign
+        if: env.release == 'true'
+        env:
+          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          TEAM_ID: WX2UGCD2SK
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          echo -n "$CERTIFICATE_P12" | base64 --decode -o "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychain -d user -s "$keychain"
+          security find-identity -v -p codesigning "$keychain" | grep -q "Developer ID Application: .*($TEAM_ID)" || { echo "no Developer ID Application identity for $TEAM_ID in the p12" >&2; exit 1; }
+          codesign --sign "Developer ID Application" --keychain "$keychain" --options runtime --timestamp --identifier io.github.johnsusek.txt build/txt
+          codesign --verify --strict --verbose=2 build/txt
+
+      - name: Test
+        run: bash tests/run.sh
+
+      # notarytool's exit status on a rejected submission is not relied on: the JSON status decides, and a rejection prints Apple's log.
+      - name: Notarize
+        if: env.release == 'true'
+        env:
+          NOTARY_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          mkdir dist
+          archive="dist/txt-${GITHUB_REF_NAME#v}-macos-universal.zip"
+          ditto -c -k --keepParent build/txt "$archive"
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/key.p8"
+          auth=(--key "$RUNNER_TEMP/key.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+          result="$RUNNER_TEMP/notary.json"
+          xcrun notarytool submit "$archive" "${auth[@]}" --wait --timeout 30m --output-format json > "$result" || true
+          cat "$result"
+          [ "$(jq -r .status "$result")" = Accepted ] && exit 0
+          id=$(jq -r '.id // empty' "$result")
+          [ -n "$id" ] && xcrun notarytool log "$id" "${auth[@]}"
+          exit 1
+
+      - uses: actions/upload-artifact@v7
+        if: env.release == 'true'
+        with:
+          name: macos
+          path: dist/*
+          if-no-files-found: error
+
+  # Built in Alpine so the binary links musl and libc++ statically and runs on any distribution; tested on the Ubuntu host, where chattr works.
+  linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: docker run --rm -v "$PWD":/src -w /src alpine:3.25 sh -c 'apk add -q clang lld make linux-headers libc++-dev libc++-static llvm-libunwind-static compiler-rt && make -j4 LDFLAGS="-static -s -fuse-ld=lld -rtlib=compiler-rt -unwindlib=libunwind -lc++abi"'
+
+      - name: Test
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq attr
+          bash tests/run.sh
+
+      - name: Package
+        if: env.release == 'true'
+        run: |
+          mkdir dist
+          tar -czf "dist/txt-${GITHUB_REF_NAME#v}-linux-${{ matrix.arch }}.tar.gz" -C build txt
+
+      - uses: actions/upload-artifact@v7
+        if: env.release == 'true'
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes -- ./*

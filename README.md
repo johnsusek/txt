@@ -45,14 +45,14 @@ make
 
 The binary is `build/txt`. [nlohmann/json](https://github.com/nlohmann/json) is vendored, so there is nothing to install first.
 
-Releases coming soon!
-
 ## Install
+
+Download the archive for your platform from [Releases](https://github.com/johnsusek/txt/releases) and extract `txt`, or build it yourself. The macOS binary is universal, signed and notarized. The Linux binaries are statically linked, so they run on any distribution.
 
 Point an MCP client at the binary. In Claude Code:
 
 ```bash
-claude mcp add txt /path/to/txt/build/txt
+claude mcp add txt /path/to/txt
 ```
 
 Other clients take the same command in their JSON configuration:
@@ -60,7 +60,7 @@ Other clients take the same command in their JSON configuration:
 ```json
 {
   "mcpServers": {
-    "txt": { "command": "/path/to/txt/build/txt" }
+    "txt": { "command": "/path/to/txt" }
   }
 }
 ```
