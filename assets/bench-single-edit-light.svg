@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 168" role="img" aria-label="Time and output tokens per edit for 50 replayed single edits: txt 2.29 s and 275; sed through Bash 2.58 s and 260; Edit tool 2.85 s and 461; Python heredoc through Bash 3.01 s and 389; mcp-text-editor 5.68 s and 528, at 2.02 calls per edit where the others take 1.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 168" role="img" aria-label="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463, at 2 calls per edit; mcp-text-editor 5.43 s and 530, at 2.02 calls per edit. The others take 1 call.">
 <style>
 text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #1f2328 }
 .head { font-weight: 600 }
@@ -11,33 +11,33 @@ text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #1f2328 
 </style>
 <text class="head" x="0" y="42" dy="0.35em">txt</text>
 <text x="0" y="70" dy="0.35em">sed through Bash</text>
-<text x="0" y="98" dy="0.35em">Edit tool</text>
-<text x="0" y="126" dy="0.35em">Python heredoc through Bash</text>
+<text x="0" y="98" dy="0.35em">Python heredoc through Bash</text>
+<text x="0" y="126" dy="0.35em">Edit tool</text>
 <text x="0" y="154" dy="0.35em">mcp-text-editor</text>
 <text class="head" x="196" y="13">Time per edit<tspan class="note"> (median)</tspan></text>
 <line class="axis" x1="196" y1="31" x2="196" y2="165"/>
-<path class="txt" d="M196 35h52.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-52.4z"/>
-<text x="260.4" y="42" dy="0.35em">2.29 s</text>
-<path class="other" d="M196 63h59.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-59.6z"/>
-<text x="267.6" y="70" dy="0.35em">2.58 s<tspan class="delta" dx="6">+13%</tspan></text>
-<path class="other" d="M196 91h66.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-66.2z"/>
-<text x="274.2" y="98" dy="0.35em">2.85 s<tspan class="delta" dx="6">+24%</tspan></text>
-<path class="other" d="M196 119h70.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-70.2z"/>
-<text x="278.2" y="126" dy="0.35em">3.01 s<tspan class="delta" dx="6">+31%</tspan></text>
+<path class="txt" d="M196 35h59.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-59.4z"/>
+<text x="267.4" y="42" dy="0.35em">2.46 s</text>
+<path class="other" d="M196 63h58.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-58.6z"/>
+<text x="266.6" y="70" dy="0.35em">2.43 s<tspan class="better" dx="6">-1%</tspan></text>
+<path class="other" d="M196 91h73.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-73.6z"/>
+<text x="281.6" y="98" dy="0.35em">3.01 s<tspan class="delta" dx="6">+22%</tspan></text>
+<path class="other" d="M196 119h112a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-112z"/>
+<text x="320" y="126" dy="0.35em">4.50 s<tspan class="delta" dx="6">+83%</tspan></text>
 <path class="other" d="M196 147h136a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-136z"/>
-<text x="344" y="154" dy="0.35em">5.68 s<tspan class="delta" dx="6">+148%</tspan></text>
+<text x="344" y="154" dy="0.35em">5.43 s<tspan class="delta" dx="6">+121%</tspan></text>
 <text class="head" x="456" y="13">Output tokens per edit<tspan class="note"> (mean)</tspan></text>
 <line class="axis" x1="456" y1="31" x2="456" y2="165"/>
-<path class="txt" d="M456 35h68.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-68.2z"/>
-<text x="536.2" y="42" dy="0.35em">275</text>
-<path class="other" d="M456 63h64.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-64.5z"/>
-<text x="532.5" y="70" dy="0.35em">260<tspan class="better" dx="6">-5%</tspan></text>
-<path class="other" d="M456 91h114.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-114.4z"/>
-<text x="582.4" y="98" dy="0.35em">461<tspan class="delta" dx="6">+67%</tspan></text>
-<path class="other" d="M456 119h96.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-96.5z"/>
-<text x="564.5" y="126" dy="0.35em">389<tspan class="delta" dx="6">+41%</tspan></text>
+<path class="txt" d="M456 35h72.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-72.4z"/>
+<text x="540.4" y="42" dy="0.35em">300</text>
+<path class="other" d="M456 63h62.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-62.5z"/>
+<text x="530.5" y="70" dy="0.35em">261<tspan class="better" dx="6">-13%</tspan></text>
+<path class="other" d="M456 91h95.1a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-95.1z"/>
+<text x="563.1" y="98" dy="0.35em">389<tspan class="delta" dx="6">+30%</tspan></text>
+<path class="other" d="M456 119h113.9a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-113.9z"/>
+<text x="581.9" y="126" dy="0.35em">463<tspan class="delta" dx="6">+54%</tspan></text>
 <path class="other" d="M456 147h131a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131z"/>
-<text x="599" y="154" dy="0.35em">528<tspan class="delta" dx="6">+92%</tspan></text>
+<text x="599" y="154" dy="0.35em">530<tspan class="delta" dx="6">+77%</tspan></text>
 <text class="head" x="700" y="13">Calls per edit<tspan class="note"> (mean)</tspan></text>
 <line class="axis" x1="700" y1="31" x2="700" y2="165"/>
 <path class="txt" d="M700 35h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
@@ -46,8 +46,8 @@ text { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #1f2328 
 <text x="732.8" y="70" dy="0.35em">1</text>
 <path class="other" d="M700 91h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
 <text x="732.8" y="98" dy="0.35em">1</text>
-<path class="other" d="M700 119h20.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.8z"/>
-<text x="732.8" y="126" dy="0.35em">1</text>
+<path class="other" d="M700 119h45.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-45.5z"/>
+<text x="757.5" y="126" dy="0.35em">2</text>
 <path class="other" d="M700 147h46a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-46z"/>
 <text x="758" y="154" dy="0.35em">2.02</text>
 </svg>

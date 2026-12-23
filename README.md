@@ -26,10 +26,10 @@ Spend less time and less tokens on the most common tasks your agents perform.
 
 
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Time and output tokens per edit for 50 replayed single edits: txt 2.29 s and 275; sed through Bash 2.58 s and 260; Edit tool 2.85 s and 461; Python heredoc through Bash 3.01 s and 389; mcp-text-editor 5.68 s and 528, at 2.02 calls per edit where the others take 1."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463, at 2 calls per edit; mcp-text-editor 5.43 s and 530, at 2.02 calls per edit. The others take 1 call."></picture>
 
 ##### To time one edit at a time, 50 Edit calls picked at random from real sessions were replayed through each tool. (Fable 5.2, low effort)
-	##### - Time per edit leaves out the reads `txt` and the Edit tool made before the first edit. 
+	##### - Time per edit covers every call an edit took. The Edit tool reads a file before it edits it, and `txt` swapped text without a read.
 
 ## Requirements
 
