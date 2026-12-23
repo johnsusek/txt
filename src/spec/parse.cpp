@@ -177,7 +177,7 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
 
     edit = parsed;
 
-    if (position > 0) path = header.substr(0, position - 1);
+    if (position > 0) path = trimmed(header.substr(0, position));
 
     std::string padded = " " + header.substr(stop) + " ";
     size_t separator = padded.find(" ... ");
@@ -372,7 +372,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     }
 
     // @@ ... is no header: the swap above it reads on into the same lines.
-    if (more && line == "@@ ...") {
+    if (more && trimmed(line.substr(3)) == "...") {
       number++;
 
       if (target != Target::edit || !swapOpen) return fail("@@ ... goes between the lines of a swap");
@@ -396,7 +396,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
 
     number++;
     headerLine = number;
-    std::string header = line.substr(3);
+    std::string header = trimmed(line.substr(3));
     std::string verb = header.substr(0, header.find(' '));
     std::string rest = verb.size() < header.size() ? trimmed(header.substr(verb.size())) : "";
     bool afterSwap = swapOpen;

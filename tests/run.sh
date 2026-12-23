@@ -1405,6 +1405,12 @@ printf '%s\n' 'a' '' 'b' > blank.txt
 report=$(run $'@@ find/ blank.txt\n^\\s*$')
 check "find/ with a regex that matches empty text" "$(printf '%s\n' '== blank.txt' $'2\t')" "$report"
 
+printf '%s\n' 'a' 'b' > spaced.txt
+run $'@@ spaced.txt swap \na\n@@ with \nA' > /dev/null
+check "a header with a space at its end" "$(printf '%s\n' 'A' 'b')" "$(cat spaced.txt)"
+run $'@@  read spaced.txt  1-2\n@@ spaced.txt  2  b\nB' > /dev/null
+check "a header with two spaces between its words" "$(printf '%s\n' 'A' 'B')" "$(cat spaced.txt)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
