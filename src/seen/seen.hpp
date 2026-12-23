@@ -3,6 +3,7 @@
 #include "document/document.hpp"
 #include "spec/spec.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -46,10 +47,12 @@ struct Held {
   bool listing = false;
   Remembered state = Remembered::absent;
   std::vector<FileEdits> pending;
+  std::chrono::steady_clock::time_point used = std::chrono::steady_clock::now();
 };
 
-// Every key handed out so far. They are kept in memory, so they last as long as the server does.
+// The keys handed out and still held, in memory. Past keyLimit of them, minting one more drops the one used longest ago, with all it held.
 using Keys = std::unordered_map<std::string, Held>;
+constexpr size_t keyLimit = 256;
 
 uint64_t lineHash(std::string_view line);
 

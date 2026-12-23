@@ -105,6 +105,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     if (held == keys.end()) return fail({"unknown key " + key + ": a read or find without a key prints a new one"}, output);
 
     holder = &held->second;
+    holder->used = std::chrono::steady_clock::now();
   }
 
   Spec spec;
