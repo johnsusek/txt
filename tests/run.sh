@@ -1405,6 +1405,10 @@ printf '%s\n' 'a' '' 'b' > blank.txt
 report=$(run $'@@ find/ blank.txt\n^\\s*$')
 check "find/ with a regex that matches empty text" "$(printf '%s\n' '== blank.txt' $'2\t')" "$report"
 
+printf '%s\n' 'foo(1)' 'bar_baz(2)' > named.txt
+report=$(run $'@@ find/ named.txt\n[[:alpha:]_][[:alnum:]_]*\\(')
+check "find/ with a class inside a set" "$(printf '%s\n' '== named.txt' $'1\tfoo(1)' $'2\tbar_baz(2)')" "$report"
+
 printf '%s\n' 'a' 'b' > spaced.txt
 run $'@@ spaced.txt swap \na\n@@ with \nA' > /dev/null
 check "a header with a space at its end" "$(printf '%s\n' 'A' 'b')" "$(cat spaced.txt)"

@@ -110,8 +110,20 @@ static std::string requiredText(const std::string& regex) {
       end();
       index++;
 
+      // A class inside the set, [:alpha:], [=a=] or [.a.], has a ] of its own, which does not end the set.
       while (index < regex.size() && regex[index] != ']') {
-        index += regex[index] == '\\' ? 2 : 1;
+        char kind = regex[index] == '[' && index + 1 < regex.size() ? regex[index + 1] : '\0';
+
+        if (kind != ':' && kind != '=' && kind != '.') {
+          index += regex[index] == '\\' ? 2 : 1;
+          continue;
+        }
+
+        index = regex.find(std::string{kind, ']'}, index + 2);
+
+        if (index == std::string::npos) return "";
+
+        index += 2;
       }
 
       if (index >= regex.size()) return "";
