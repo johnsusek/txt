@@ -1335,6 +1335,18 @@ if [ "$(id -u)" != 0 ]; then
   chmod 644 partial/two/locked.txt
 fi
 
+printf '%s\n' 'one' 'two' > first.txt
+printf '%s\n' 'one' 'two' > second.txt
+run $'@@ first.txt swap\none\n@@ with\nONE\n@@ read second.txt\n@@ swap\ntwo\n@@ with\nTWO' > /dev/null
+check "a header with no path after a read: the file edited before" "$(printf '%s\n' 'ONE' 'two')" "$(cat first.txt)"
+check "a header with no path after a read: the file read" "$(printf '%s\n' 'one' 'TWO')" "$(cat second.txt)"
+
+report=$(run $'@@ first.txt swap\nONE\n@@ with\none\n@@ find second.txt\nTWO\n@@ swap\nTWO\n@@ with\ntwo')
+check "a header with no path after a find" "spec line 7: no file named yet" "$report"
+
+report=$(run $'@@ write third.txt\nbody\n@@ $+\nmore')
+check "a header with no path after a write" "third.txt is both written and edited" "$report"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

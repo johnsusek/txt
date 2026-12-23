@@ -423,6 +423,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
 
       if (!parseRead(rest, spec.queries.back(), error)) return fail(error);
 
+      path = spec.queries.back().read.path;
       continue;
     }
 
@@ -434,8 +435,10 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
 
       if (!parseFind(rest, query, error)) return fail(error);
 
+      // A place is no one file, so an edit header after a find has to name its own, or %.
       spec.queries.push_back(query);
       lastFind = spec.queries.size();
+      path.clear();
       continue;
     }
 
@@ -448,6 +451,7 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
 
       if (file.write) return fail(rest + " is written twice");
 
+      path = rest;
       file.write = true;
       file.header = ++edits;
       continue;
