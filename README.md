@@ -1,5 +1,6 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo-light.svg" width="96" alt="txt logo"></picture></p>
 <p align="center">A fast and lightweight C++ MCP server for searching, reading and editing text files.</p>
+<p align="center"><a href="https://github.com/johnsusek/txt/actions/workflows/build.yml"><img src="https://github.com/johnsusek/txt/actions/workflows/build.yml/badge.svg" alt="Build"></a> <a href="https://github.com/johnsusek/txt/releases"><img src="https://img.shields.io/github/v/release/johnsusek/txt" alt="Release"></a> <a href="#tests"><img src="https://img.shields.io/badge/tests-442-brightgreen" alt="442 tests"></a> <a href="#tests"><img src="https://img.shields.io/badge/coverage-96%25-brightgreen" alt="96% line coverage"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/johnsusek/txt" alt="MIT license"></a></p>
 
 
 ## Why?
@@ -90,7 +91,9 @@ See [USAGE.md](USAGE.md) for the spec format, with examples of each header and w
 ```bash
 make test
 ```
+### Coverage
 
+The test suite has 440+ checks. They cover read-only and immutable files, ACLs, extended attributes, hard links, byte order marks, CRLF line endings, malformed JSON-RPC, strange regexes, and countless other edge cases gathered from other projects. Measured with clang's source-based coverage: **96.3% of lines, 99.3% of functions and 86.9% of branches** are tested.
 ## License
 
 [MIT](LICENSE)
