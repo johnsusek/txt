@@ -378,9 +378,12 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     more = !ended;
     line.clear();
 
+    // A spec sent with CRLF line breaks is read as if sent with LF, so no \r reaches a file or a swap's text.
     if (more) {
       std::getline(input, line);
       ended = input.eof();
+
+      if (line.ends_with('\r')) line.pop_back();
     }
 
     if (more && line.rfind("@@ ", 0) != 0) {

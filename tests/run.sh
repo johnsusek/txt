@@ -1588,6 +1588,13 @@ check "a read of a file whose name ends in a number" "$(printf '%s\n' $'1\ta' $'
 run $'@@ notes 2 swap\nb\n@@ with\nB' > /dev/null
 check "a swap of a file whose name ends in a number" "$(printf '%s\n' a B)" "$(cat 'notes 2')"
 
+printf 'a\r\nb\r\n' > crlfspec.txt
+printf 'a\nb\n' > lfspec.txt
+run $'@@ read crlfspec.txt\r\n@@ read lfspec.txt' > /dev/null
+run $'@@ crlfspec.txt 1 a\r\nA\r\n@@ lfspec.txt 1 a\r\nA\r\n@@ swap\r\nb\r\n@@ with\r\nB' > /dev/null
+check "a spec with CRLF line breaks writes none of its CRs to a CRLF file" "410d0a620d0a" "$(xxd -p crlfspec.txt)"
+check "a spec with CRLF line breaks writes none of its CRs to an LF file, and its swaps match" "410a420a" "$(xxd -p lfspec.txt)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
