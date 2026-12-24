@@ -1,5 +1,4 @@
 #include "spec/spec.hpp"
-#include "text/utf8.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -68,7 +67,7 @@ An outline leaves out a line that starts with a closing bracket or with a contro
 FIRST and LAST are optional guards: how line N and line M start, leading whitespace aside, with " ... " between the two, and an edit whose guard does not match is refused. In FIRST ... LAST, leave one side out for a blank line. N+ without a guard needs line N read under your key. Without guards an edit is taken only on lines that still have the numbers you last saw: after an edit adds or removes lines, the lines below it need their guards or a new read.
 swap needs no line numbers and no read. Its lines have to be in the file as written, indentation included, but the first may start part way through a line and the last may stop part way through one; the rest of those two lines stays. Do not find or read first to check: a swap whose lines are not there exactly once changes nothing, and the reply says where the match broke off or where the lines are twice. Name a long block by its first and last lines with "@@ ..." between them: the lines above it have to be in the file once, and the reply says which lines it took.
 N~ and :~ need their old text exactly once on the line, and *~ at least once in the file. Both cut it when no new text follows.
-A regex is ECMAScript and matches within one line; $1 in the new text is its first group and $$ a dollar sign.
+A regex is ECMAScript with the u flag and matches within one line; in the new text $1 is its first group, $<name> a named one, $& the match and $$ a dollar sign.
 No lines after an edit header deletes the range. A text line that starts with @@ is written \@@, and one that starts with \@@ is written \\@@.
 Reads and finds print in spec order and see the files as they were before the call; line numbers are those too. Edits and writes come after them, and nothing is written, in any file, unless every check passes. When some edits of a call are refused, the ones that passed are held: send "@@ again" and under it only the refused edits, corrected, and all of them run together.
 Success prints, for each file, what *~ changed and how far lines moved ("PATH: 4 swapped, +3 from 135" means four places changed, and old line 135 and every line after it sit 3 lines further down), then the lines around each edit as they now are, with their new numbers and "..." for written lines left out. Those lines count as read, so an edit needs no read after it. A call with nothing else to print says "ok".
@@ -104,15 +103,22 @@ static bool parseLines(const std::string& token, Range& range) {
 }
 
 // A swap's regex may not match empty text, which it would put its new text beside on every line; a find's may, since it replaces nothing.
-// The search can throw too: a regex that takes too many steps is only found out when it runs.
-static bool compile(const std::string& text, bool swaps, std::wregex& pattern, std::string& error) {
-  try {
-    pattern = std::wregex(widened(text));
+static bool compile(const std::string& text, bool swaps, Regex& pattern, std::string& error) {
+  if (!compileRegex(text, pattern, error)) {
+    // u mode refuses some text older engines read as literal, so the refusal names the usual cause.
+    bool syntax = error == "syntax error" || error == "invalid repetition count" || error == "nothing to repeat";
 
-    if (swaps && std::regex_search(std::wstring(), pattern)) error = "regex matches empty text";
-  } catch (const std::regex_error& failure) {
-    error = std::string("has a bad regex: ") + failure.what();
+    if (syntax && text.find_first_of("{}]") != std::string::npos) error += "; with the u flag a literal {, } or ] is written \\{, \\} or \\]";
+
+    if (error.starts_with("back reference out of range")) error += "; a character by its code is written \\x61";
+
+    if (error == "expecting ':'") error += "; a flag goes on a group, as (?i:abc)";
+
+    error = "has a bad regex: " + error;
+    return false;
   }
+
+  if (swaps && regexSearch(pattern, "")) error = "regex matches empty text";
 
   return error.empty();
 }
@@ -194,7 +200,7 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
   }
 
   if (position == std::string::npos) {
-    error = "no line range";
+    error = "no line range, and a text line that starts with @@ is written \\@@";
     return false;
   }
 
@@ -270,9 +276,9 @@ static bool checkSwap(const std::string& path, Edit& edit, std::string& error) {
   return error.empty();
 }
 
-// A plain find with no text is a listing of its place's files.
+// A plain find with no text is a listing of its place's files. Blank lines come off its end, but a lone line of spaces or tabs is its text.
 static bool checkFind(Query& query, std::vector<std::string>& body, std::string& error) {
-  while (!body.empty() && blank(body.back())) {
+  while (!body.empty() && (body.back().empty() || (body.size() > 1 && blank(body.back())))) {
     body.pop_back();
   }
 
@@ -377,9 +383,12 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
     more = !ended;
     line.clear();
 
+    // A spec sent with CRLF line breaks is read as if sent with LF, so no \r reaches a file or a swap's text.
     if (more) {
       std::getline(input, line);
       ended = input.eof();
+
+      if (line.ends_with('\r')) line.pop_back();
     }
 
     if (more && line.rfind("@@ ", 0) != 0) {

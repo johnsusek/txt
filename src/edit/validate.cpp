@@ -191,10 +191,17 @@ static void misfit(const std::string& path, const std::vector<std::string>& line
       return;
     }
 
+    // A CRLF line in a file of mixed line breaks keeps its \r, which no spec line can hold. This comes first, since the checks below read a \r as whitespace.
+    if (lines[number - 1].ends_with('\r') && lines[number - 1].substr(0, lines[number - 1].size() - 1) == want) {
+      errors.push_back(message + " ends in a CR; edit it by its number");
+      return;
+    }
+
     std::string line = unindented(lines[number - 1]);
     bool indentation = line == unindented(want);
 
-    if (matched + 1 == total) indentation = line.starts_with(unindented(want));
+    // A swap's last line may stop part way through a file line, but the last line above an @@ ... is all of its line.
+    if (matched + 1 == total && !gap) indentation = line.starts_with(unindented(want));
 
     if (blank(want)) indentation = blank(line);
 
@@ -213,20 +220,55 @@ static void misfit(const std::string& path, const std::vector<std::string>& line
     return;
   }
 
-  std::string text = trimmed(wanted[0]);
-  std::string message = path + ": no line ends with \"" + text.substr(0, 60) + "\", the first of swap's " + count;
-
+  const std::string& want = wanted[0];
+  std::string text = trimmed(want);
+  std::string quoted = "\"" + unindented(want).substr(0, 60) + "\"";
+  std::string which = total == 1 && !gap ? "swap's one line" : total == 1 ? "the line above swap's @@ ..." : "the first of swap's " + count;
   bool anywhere = total == 1 && !gap;
 
-  if (anywhere) message = path + ": no line holds \"" + text.substr(0, 60) + "\", swap's one line";
+  // A blank line has to be in the file as written, so the reply quotes its spaces and tabs and names a blank line that has others.
+  if (text.empty()) {
+    auto other = std::find_if(lines.begin(), lines.end(), [](const std::string& line) { return blank(line); });
+    std::string message = path + ": no line is " + (want.empty() ? "empty" : "\"" + want + "\"") + ", " + which;
 
-  if (total == 1 && gap) message = path + ": no line ends with \"" + text.substr(0, 60) + "\", the line above swap's @@ ...";
+    if (other != lines.end()) message += "; line " + std::to_string(other - lines.begin() + 1) + " is blank with other whitespace";
 
-  auto indented = std::find_if(lines.begin(), lines.end(), [&](const std::string& line) {
-    return !text.empty() && (anywhere ? line.find(text) != std::string::npos : trimmed(line).ends_with(text));
+    errors.push_back(message);
+    return;
+  }
+
+  std::string message = path + (anywhere ? ": no line holds " : ": no line ends with ") + quoted + ", " + which;
+
+  auto close = std::find_if(lines.begin(), lines.end(), [&](const std::string& line) {
+    return anywhere ? line.find(text) != std::string::npos : trimmed(line).ends_with(text);
   });
 
-  if (indented != lines.end()) message += "; line " + std::to_string(indented - lines.begin() + 1) + " holds it with other indentation";
+  if (close == lines.end()) {
+    errors.push_back(message);
+    return;
+  }
+
+  // Of a line that holds the text with whitespace aside, say what differs: around it, after it, a CR, or the indentation before it.
+  const std::string& line = *close;
+  std::string tail = line.substr(line.find_last_not_of(" \t\r") + 1);
+  std::string place = "; line " + std::to_string(close - lines.begin() + 1) + " holds it";
+
+  std::string lead = want.substr(0, want.size() - unindented(want).size());
+  std::string trail = want.substr(want.find_last_not_of(" \t") + 1);
+
+  if (anywhere && line.find(text + trail) != std::string::npos) {
+    message += place + " with other indentation";
+  } else if (anywhere && line.find(lead + text) != std::string::npos) {
+    message += place + " with other trailing whitespace";
+  } else if (anywhere) {
+    message += place + " with other whitespace around it";
+  } else if (tail.find('\r') != std::string::npos && want.find('\r') == std::string::npos) {
+    message += place + " with a CR at its end; edit it by its number";
+  } else if (tail != trail) {
+    message += place + " with other trailing whitespace";
+  } else {
+    message += place + " with other indentation";
+  }
 
   errors.push_back(message);
 }
@@ -341,7 +383,7 @@ static void checkEdit(const std::string& path, const Document& document, const R
   if (edit.kind == Kind::swap) {
     try {
       checkSwap(path, document, edit, errors);
-    } catch (const std::regex_error& failure) {
+    } catch (const RegexFailure& failure) {
       errors.push_back(path + ": " + edit.label + " regex failed: " + failure.what());
     }
 

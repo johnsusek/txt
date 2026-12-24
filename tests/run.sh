@@ -463,21 +463,21 @@ check "failed regexes left the file alone" "$(cat untouched.swift)" "$(cat sampl
 printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab' > slow.txt
 report=$(run <<'EOF'
 @@ slow.txt *~/
-(a+)+b
+(a|a)*b
 X
 EOF
 )
 check "regex that gives up, everywhere: status" 1 $?
-check "regex that gives up, everywhere: message" "slow.txt: *~/ regex failed" "${report:0:26}"
+check "regex that gives up, everywhere: message" "slow.txt:1 *~/ regex failed: too many steps" "$(head -1 <<< "$report")"
 
 report=$(run <<'EOF'
 @@ slow.txt 1~/
-(a+)+b
+(a|a)*b
 X
 EOF
 )
 check "regex that gives up, on a line: status" 1 $?
-check "regex that gives up, on a line: message" "slow.txt: 1~/ regex failed" "${report:0:26}"
+check "regex that gives up, on a line: message" "slow.txt: 1~/ regex failed: too many steps" "$(head -1 <<< "$report")"
 
 report=$(run <<'EOF'
 @@ slow.txt *~/
@@ -485,9 +485,30 @@ report=$(run <<'EOF'
 X
 EOF
 )
-check "regex that gives up on empty text: status" 1 $?
-check "regex that gives up on empty text: message" "slow.txt: *~/ has a bad regex" "${report:0:29}"
+check "regex that matches empty text through nested quantifiers" "slow.txt: *~/ regex matches empty text" "$report"
 check "regexes that gave up left the file alone" "$(printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab')" "$(cat slow.txt)"
+
+printf '%s\n' 'abcbd' 'x = 1, y: 2' 'xa ya' 'a' > js.txt
+run $'@@ js.txt *~/\nb\n[$`]' > /dev/null
+check "regex: \$\` is all the line before each match" 'a[a]c[abc]d' "$(sed -n 1p js.txt)"
+run $'@@ js.txt 2~/\n(?<name>\\w) = (\\d)\n$<name>:$2:$0:$00:$5' > /dev/null
+check "regex: named groups, and \$0 or a group past the last kept as written" 'x:1:$0:$00:$5, y: 2' "$(sed -n 2p js.txt)"
+run $'@@ js.txt 2~/\n(y): 2\n$10' > /dev/null
+check "regex: \$10 with one group is \$1 then 0" 'x:1:$0:$00:$5, y0' "$(sed -n 2p js.txt)"
+run $'@@ js.txt 3~/\n(?<=y)a\nB' > /dev/null
+check "regex: lookbehind" 'xa yB' "$(sed -n 3p js.txt)"
+run $'@@ js.txt 3~/\n(?i:XA)\nC' > /dev/null
+check "regex: a flag on a group" 'C yB' "$(sed -n 3p js.txt)"
+run $'@@ js.txt 4~/\n(x)?a\\1\nD' > /dev/null
+check "regex: a reference to a group that took no part matches empty" 'D' "$(sed -n 4p js.txt)"
+printf 'b ax\n' > branches.txt
+run $'@@ branches.txt *~/\n(?<n>a)x|(?<n>b)\n[$<n>]' > /dev/null
+check "regex: a name two branches share stands for the group that took part" '[b] [a]' "$(cat branches.txt)"
+printf 'a\n' > edge.txt
+check "regex: an empty match right after a match at the end of a line" 'edge.txt:1 regex matches empty text' "$(run $'@@ edge.txt *~/\na|\\b\nX' | head -1)"
+check "regex: a literal ] is refused with the u flag's way to write it" 'spec line 1: find has a bad regex: syntax error; with the u flag a literal {, } or ] is written \{, \} or \]' "$(run $'@@ find/ edge.txt\na]')"
+check "regex: an octal escape is refused with the way to write a code" 'spec line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61' "$(run $'@@ find/ edge.txt\n\\141')"
+check "regex: a flag for the whole regex is refused with the way to put it on a group" "spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)a')"
 
 fixture one.swift
 chmod 444 sample.swift
@@ -712,6 +733,33 @@ check "find in a folder whose name reads as a pattern" "$(printf '%s\n' '== rout
 report=$(run $'@@ find tree/[z-a]*\nold')
 check "find with a set that runs backwards: status" 1 $?
 check "find with a set that runs backwards: message" "tree/[z-a]*: bad pattern" "$report"
+
+# A listing of a glob, as names only.
+listed() {
+  run "@@ find $1" | sed -n 's/^== \(.*\) (.*/\1/p'
+}
+
+mkdir -p globs/g globs/src
+for name in ']x' 'ax' 'bx' 'a}' '{b}' a b c é ab; do printf 'x\n' > "globs/$name.txt"; done
+for name in a bc bd be; do printf 'x\n' > "globs/g/$name"; done
+printf 'x\n' > globs/src/a.rs
+check "glob: a ] first in a set is one of its members" 'globs/]x.txt' "$(listed 'globs/[]]x.txt')"
+check "glob: a ] first in a negated set is one of its members" "$(printf '%s\n' globs/ax.txt globs/bx.txt)" "$(listed 'globs/[!]]x.txt')"
+check "glob: a range from a ] first in a set" "$(printf '%s\n' 'globs/]x.txt' globs/ax.txt)" "$(listed 'globs/[]-a]x.txt')"
+check "glob: braces inside braces" "$(printf '%s\n' globs/a.txt globs/b.txt globs/c.txt)" "$(listed 'globs/{a,{b,c}}.txt')"
+check "glob: braces inside a choice" "$(printf '%s\n' globs/g/a globs/g/bc globs/g/bd)" "$(listed 'globs/g/{a,b{c,d}}')"
+check "glob: a negated set takes no /" 'globs/**/src[!x]a.rs matches no file' "$(run '@@ find globs/**/src[!x]a.rs')"
+check "glob: two slashes in a row are one" 'globs/src/a.rs' "$(listed 'globs/src//*.rs')"
+check "glob: ? takes one character of two bytes" "$(printf '%s\n' globs/a.txt globs/b.txt globs/c.txt globs/é.txt)" "$(listed 'globs/?.txt')"
+check "glob: a set holds a character of two bytes" 'globs/é.txt' "$(listed 'globs/[é].txt')"
+
+# Four stars tried every way over a name of 200 characters take about 15 seconds.
+mkdir -p stars
+printf 'x\n' > "stars/$(printf 'a%.0s' {1..200})"
+SECONDS=0
+check "glob: many stars over a long name" 'stars/*a*a*a*a*q matches no file' "$(run '@@ find stars/*a*a*a*a*q')"
+check "glob: many stars over a long name take no time" 1 $((SECONDS < 5))
+check "glob: many stars over a long name that fits" "stars/$(printf 'a%.0s' {1..200})" "$(listed 'stars/*a*a*a*a*a*a*a*a*')"
 
 report=$(run $'@@ find nothing/*.swift\nold')
 check "find in a place with no files: status" 1 $?
@@ -1381,6 +1429,9 @@ report=$(run $'@@ find/ stuck\n(a+)+b')
 check "a find regex that gives up: status" 1 $?
 check "a find regex that gives up: message" "$(printf '%s\n' '== stuck/1.txt' '1	ab' 'stuck/2.txt: find regex failed')" "$(sed 's/ regex failed.*/ regex failed/' <<< "$report")"
 
+printf '%s\n' x "$(printf 'a%.0s' {1..20000})bc" > long.txt
+check "a find regex that is quadratic on a long line gives up on it" 'long.txt: find regex failed: too many steps on line 2' "$(run $'@@ find/ long.txt\na[^b]*c')"
+
 # Twelve files of 9 MB that each match hold more text than a find keeps waiting, so its threads have to pause for the reply to catch up.
 mkdir -p heavy
 { yes "$(printf '%0200d' 0)" | head -n 45000; echo needle; } > heavy/01.txt
@@ -1482,8 +1533,8 @@ report=$(run $'@@ find/ blank.txt\n^\\s*$')
 check "find/ with a regex that matches empty text" "$(printf '%s\n' '== blank.txt' $'2\t')" "$report"
 
 printf '%s\n' 'foo(1)' 'bar_baz(2)' > named.txt
-report=$(run $'@@ find/ named.txt\n[[:alpha:]_][[:alnum:]_]*\\(')
-check "find/ with a class inside a set" "$(printf '%s\n' '== named.txt' $'1\tfoo(1)' $'2\tbar_baz(2)')" "$report"
+report=$(run $'@@ find/ named.txt\n[\\p{L}_][\\p{L}\\d_]*\\(')
+check "find/ with a property class in a set" "$(printf '%s\n' '== named.txt' $'1\tfoo(1)' $'2\tbar_baz(2)')" "$report"
 
 printf '%s\n' 'a' 'b' > spaced.txt
 run $'@@ spaced.txt swap \na\n@@ with \nA' > /dev/null
@@ -1581,6 +1632,65 @@ printf '%s\n' a b > 'notes 2'
 check "a read of a file whose name ends in a number" "$(printf '%s\n' $'1\ta' $'2\tb')" "$(run '@@ read notes 2')"
 run $'@@ notes 2 swap\nb\n@@ with\nB' > /dev/null
 check "a swap of a file whose name ends in a number" "$(printf '%s\n' a B)" "$(cat 'notes 2')"
+
+printf 'a\r\nb\r\n' > crlfspec.txt
+printf 'a\nb\n' > lfspec.txt
+run $'@@ read crlfspec.txt\r\n@@ read lfspec.txt' > /dev/null
+run $'@@ crlfspec.txt 1 a\r\nA\r\n@@ lfspec.txt 1 a\r\nA\r\n@@ swap\r\nb\r\n@@ with\r\nB' > /dev/null
+check "a spec with CRLF line breaks writes none of its CRs to a CRLF file" "410d0a620d0a" "$(xxd -p crlfspec.txt)"
+check "a spec with CRLF line breaks writes none of its CRs to an LF file, and its swaps match" "410a420a" "$(xxd -p lfspec.txt)"
+
+printf '\xef\xbb\xbfimport x\nb\n' > bom.txt
+check "a read leaves out the byte order mark" "$(printf '%s\n' $'1\timport x' $'2\tb')" "$(run '@@ read bom.txt')"
+check "a find/ anchored at the start of line 1 skips the byte order mark" "$(printf '%s\n' '== bom.txt' $'1\timport x')" "$(run $'@@ find/ bom.txt\n^import')"
+run $'@@ bom.txt 1 import\nimport y\n@@ 0+\ntop' > /dev/null
+check "a guard on line 1 and 0+ go after the byte order mark" "efbbbf746f700a696d706f727420790a620a" "$(xxd -p bom.txt)"
+
+printf '\xef\xbb\xbf# Title\n\ntext\n## Part\n' > bom.md
+check "a Markdown outline takes a heading on line 1 after a byte order mark" "$(printf '%s\n' $'1\t# Title' $'4\t## Part' '4 lines')" "$(run '@@ read bom.md outline')"
+
+mkdir -p spaces
+printf '%s\n' 'a  b' 'c' > spaces/one.txt
+printf '%s\n' 'd' > spaces/two.txt
+check "a find of text made of spaces is no listing" "$(printf '%s\n' '== spaces/one.txt' $'1\ta  b')" "$(run $'@@ find spaces\n  ')"
+check "a find drops a line of spaces after its text" "$(printf '%s\n' '== spaces/one.txt' $'2\tc')" "$(run $'@@ find spaces/one.txt\nc\n   ')"
+check "find +N with text made of spaces" "$(printf '%s\n' '== spaces/one.txt' $'1\ta  b' $'2\tc')" "$(run $'@@ find spaces/one.txt +1\n ')"
+run $'@@ find spaces\n  \n@@ % *~\n  \n_' > /dev/null
+check "a find and swap of text made of spaces" "$(printf '%s\n' a_b c d)" "$(cat spaces/one.txt spaces/two.txt)"
+
+mkdir -p mixed
+printf 'abc\x00def\nabc\n' > mixed/data.bin
+printf 'xyz\n' > mixed/text.txt
+check "a find says how many binary files it skipped" "$(printf '%s\n' 'no line holds "abc"' '1 binary file skipped')" "$(run $'@@ find mixed\nabc')"
+
+printf 'foo  \nbar\n' > trail.txt
+check "a swap whose first line misses by trailing whitespace says so" 'trail.txt: no line ends with "foo", the first of swap'"'"'s 2; line 1 holds it with other trailing whitespace' "$(run $'@@ trail.txt swap\nfoo\nbar\n@@ with\nX')"
+printf 'foo\r\nbar\nbaz\n' > mixedcr.txt
+check "a swap whose first line misses by a CR says so" 'mixedcr.txt: no line ends with "foo", the first of swap'"'"'s 2; line 1 holds it with a CR at its end; edit it by its number' "$(run $'@@ mixedcr.txt swap\nfoo\nbar\n@@ with\nX')"
+printf 'a\nb\r\nc\n' > middlecr.txt
+check "a swap whose middle line misses by a CR says so" 'middlecr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ middlecr.txt swap\na\nb\nc\n@@ with\nX')"
+printf 'a\n\r\nc\n' > blankcr.txt
+check "a swap whose blank line misses by a CR says so" 'blankcr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ blankcr.txt swap\na\n\nc\n@@ with\nX')"
+printf 'a\nb\r\nc\nd\n' > gapcr.txt
+check "a swap whose last line above @@ ... misses by a CR says so" 'gapcr.txt: swap matches 1 of its 2 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ gapcr.txt swap\na\nb\n@@ ...\nd\n@@ with\nX')"
+printf 'a\nb  \nc\nd\n' > gapspace.txt
+check "a swap whose last line above @@ ... misses by trailing whitespace says so" 'gapspace.txt: swap matches 1 of its 2 lines from line 1, then line 2 has other trailing whitespace' "$(run $'@@ gapspace.txt swap\na\nb\n@@ ...\nd\n@@ with\nX')"
+printf 'a\nbee\nc\nd\n' > gapmore.txt
+check "a swap whose last line above @@ ... only starts its file line says so" 'gapmore.txt: swap matches 1 of its 2 lines from line 1, then line 2 is "bee" where it has "b"' "$(run $'@@ gapmore.txt swap\na\nb\n@@ ...\nd\n@@ with\nX')"
+printf 'foo\n' > spaced.txt
+check "a one-line swap quotes its trailing space" 'spaced.txt: no line holds "foo ", swap'"'"'s one line; line 1 holds it with other trailing whitespace' "$(run $'@@ spaced.txt swap\nfoo \n@@ with\nX')"
+printf 'a\nb\n' > noblank.txt
+check "a swap whose first line is empty, where no line is" 'noblank.txt: no line is empty, the first of swap'"'"'s 2' "$(run $'@@ noblank.txt swap\n\na\n@@ with\nX')"
+printf 'a\n\nb\n' > blanks.txt
+check "a swap whose first line is spaces, where a blank line has none" 'blanks.txt: no line is "  ", the first of swap'"'"'s 2; line 2 is blank with other whitespace' "$(run $'@@ blanks.txt swap\n  \nb\n@@ with\nX')"
+check "an unescaped @@ text line names the escape" 'spec line 3: no line range, and a text line that starts with @@ is written \@@' "$(run $'@@ blanks.txt swap\nb\n@@ foo')"
+
+printf '%s\n' l1 l2 l3 l4 l5 l6 > moves.txt
+run '@@ read moves.txt' > /dev/null
+check "a report names no line the call removed" 'moves.txt: -3 from 6' "$(run $'@@ moves.txt 2-3 l2 ... l3\nX\n@@ 4-5 l4 ... l5' | head -1)"
+printf '%s\n' l1 l2 l3 > moves.txt
+run '@@ read moves.txt' > /dev/null
+check "a report after 0+ and a replace of line 1 names line 2" 'moves.txt: +1 from 2' "$(run $'@@ moves.txt 0+\nT\n@@ 1 l1\nY' | head -1)"
 
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 

@@ -1,6 +1,5 @@
 #include "edit/edit.hpp"
 #include "seen/seen.hpp"
-#include "text/utf8.hpp"
 
 #include <algorithm>
 
@@ -9,16 +8,9 @@ std::vector<Hit> swapHits(const Edit& edit, const std::string& line) {
   std::vector<Hit> hits;
   const std::string& replacement = edit.body.size() > 1 ? edit.body[1] : none;
 
-  // A regex runs over code points, and its hits are put back in bytes.
   if (edit.regex) {
-    std::vector<size_t> offsets;
-    std::wstring wide = widened(line, &offsets);
-    std::wstring format = widened(replacement);
-
-    for (std::wsregex_iterator match(wide.begin(), wide.end(), edit.pattern), last; match != last; ++match) {
-      size_t start = offsets[match->position()];
-      size_t stop = offsets[match->position() + match->length()];
-      hits.push_back({start, stop - start, narrowed(match->format(format))});
+    for (const Match& match : regexMatches(edit.pattern, line)) {
+      hits.push_back({match[0].first, match[0].second - match[0].first, substituted(edit.pattern, match, line, replacement)});
     }
 
     return hits;
@@ -84,8 +76,8 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
 
       try {
         hits = swapHits(edit, lines[index]);
-      } catch (const std::regex_error& failure) {
-        refuse(sweep, file.path + ": " + edit.label + " regex failed: " + failure.what());
+      } catch (const RegexFailure& failure) {
+        refuse(sweep, place() + " " + edit.label + " regex failed: " + failure.what());
         continue;
       }
 
@@ -193,12 +185,10 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     uint64_t known = shift == 0 && !edit.byText ? markBits : seenBit;
     shift += change;
 
-    // Two edits can end at one line, an insertion after a replaced range or a second insertion. Only the last of them says how far the next line moved.
-    if (change != 0 && edit.end < lines.size()) {
-      if (!moves.empty() && moves.back().first == edit.end + 1) moves.pop_back();
+    // A move names the first line kept after an edit. One this edit removes, or the same line after a second insertion there, gives way to the line after this edit.
+    if (!moves.empty() && moves.back().first >= edit.start) moves.pop_back();
 
-      moves.push_back({edit.end + 1, shift});
-    }
+    if (edit.end < lines.size()) moves.push_back({edit.end + 1, shift});
 
     if (edit.kind == Kind::replace || !edit.body.empty()) written.push_back({result.size() + 1, edit.body.size()});
 

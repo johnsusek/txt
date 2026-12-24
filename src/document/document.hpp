@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct Document {
@@ -12,10 +13,14 @@ struct Document {
   uint64_t device = 0;
   uint64_t inode = 0;
   bool binary = false;
+  bool bom = false;
   bool finalNewline = true;
   bool carriageReturns = false;
   bool created = false;
 };
+
+// A UTF-8 byte order mark, which no line holds: a document keeps it apart and puts it back in front when written.
+constexpr std::string_view byteOrderMark = "\xEF\xBB\xBF";
 
 // Fills the document from the file a path leads to, symbolic links followed.
 bool load(const std::string& name, Document& document);

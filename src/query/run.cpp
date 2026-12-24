@@ -1,11 +1,9 @@
 #include "document/document.hpp"
 #include "query/query.hpp"
 #include "seen/seen.hpp"
-#include "text/utf8.hpp"
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <ostream>
 #include <string_view>
 
@@ -80,116 +78,14 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
   return succeeded;
 }
 
-// The runs of text every match of a regex holds, in the order it holds them, so lines without them all skip std::regex, which is slow
-// and on a long line can take seconds. Only plain characters outside groups and classes, and not made optional by a quantifier, count;
-// any | gives up, and so does an escape that reads on. A character of several UTF-8 bytes counts as one.
-static std::vector<std::string> requiredRuns(const std::string& regex) {
-  std::vector<std::string> runs;
-  std::string run;
-  int depth = 0;
-
-  if (regex.find('|') != std::string::npos) return {};
-
-  auto end = [&]() {
-    if (!run.empty()) runs.push_back(run);
-
-    run.clear();
-  };
-
-  for (size_t index = 0; index < regex.size(); index++) {
-    char character = regex[index];
-    size_t width = 1;
-
-    while (static_cast<unsigned char>(character) >= 0xc0 && index + width < regex.size() && (regex[index + width] & 0xc0) == 0x80) {
-      width++;
-    }
-
-    char next = index + width < regex.size() ? regex[index + width] : '\0';
-    bool escaped = character == '\\';
-
-    if (escaped) {
-      index++;
-      character = next;
-      next = index + 1 < regex.size() ? regex[index + 1] : '\0';
-    }
-
-    // \x41, A, \cA and \1 take in the characters after them, so only an escape that stands alone is read past.
-    if (escaped && std::isalnum(static_cast<unsigned char>(character)) && std::string("dDwWsSbBnrtfv").find(character) == std::string::npos) return {};
-
-    bool literal = escaped ? std::ispunct(static_cast<unsigned char>(character)) : std::string("\\^$.|?*+()[]{}").find(character) == std::string::npos;
-
-    if (!escaped && character == '[') {
-      end();
-      index++;
-
-      // A class inside the set, [:alpha:], [=a=] or [.a.], has a ] of its own, which does not end the set.
-      while (index < regex.size() && regex[index] != ']') {
-        char kind = regex[index] == '[' && index + 1 < regex.size() ? regex[index + 1] : '\0';
-
-        if (kind != ':' && kind != '=' && kind != '.') {
-          index += regex[index] == '\\' ? 2 : 1;
-          continue;
-        }
-
-        index = regex.find(std::string{kind, ']'}, index + 2);
-
-        if (index == std::string::npos) return {};
-
-        index += 2;
-      }
-
-      if (index >= regex.size()) return {};
-
-      continue;
-    }
-
-    // The numbers in a {2,5} quantifier are no text a match holds.
-    if (!escaped && character == '{') {
-      end();
-      index = regex.find('}', index);
-
-      if (index == std::string::npos) return {};
-
-      continue;
-    }
-
-    if (!escaped && character == '(') depth++;
-
-    if (!escaped && character == ')') depth--;
-
-    if (!literal || depth > 0 || next == '?' || next == '*' || next == '{') {
-      end();
-      index += width - 1;
-      continue;
-    }
-
-    run.append(regex, index, width);
-    index += width - 1;
-
-    if (next == '+') end();
-  }
-
-  end();
-  return runs;
-}
-
-// Finds the matching lines in the file's whole text, jumping from one place that holds the longest required run to the next, so a file is split
-// into lines only if it prints. Each line is cut as splitLines would cut it, so its hash is the one a load gives.
-static void matchText(const Query& query, const std::vector<std::string>& runs, const Document& document, Found& hits) {
+// Finds the matching lines in the file's whole text, jumping from one place that holds the longest run of text a match needs to the next,
+// so a file is split into lines only if it prints. Each line is cut as splitLines would cut it, so its hash is the one a load gives.
+static void matchText(const Query& query, const Document& document, Found& hits) {
   std::string_view text = document.original;
-  std::string lead = runs.empty() ? "" : *std::max_element(runs.begin(), runs.end(), [](const std::string& left, const std::string& right) { return left.size() < right.size(); });
-  size_t start = 0;
+  const std::vector<std::string>& runs = query.pattern.runs;
+  std::string lead = !query.regex ? query.text : runs.empty() ? "" : *std::max_element(runs.begin(), runs.end(), [](const std::string& left, const std::string& right) { return left.size() < right.size(); });
+  size_t start = document.bom ? byteOrderMark.size() : 0;
   size_t number = 1;
-
-  auto ordered = [&](std::string_view line) {
-    size_t from = 0;
-
-    return std::all_of(runs.begin(), runs.end(), [&](const std::string& run) {
-      size_t at = line.find(run, from);
-      from = at + run.size();
-      return at != std::string_view::npos;
-    });
-  };
 
   while (start < text.size()) {
     size_t hit = text.find(lead, start);
@@ -205,7 +101,15 @@ static void matchText(const Query& query, const std::vector<std::string>& runs, 
 
     if (document.carriageReturns && stop < text.size()) line.remove_suffix(1);
 
-    if (!query.regex || (ordered(line) && std::regex_search(widened(line), query.pattern))) {
+    bool matched = !query.regex;
+
+    try {
+      matched = matched || regexSearch(query.pattern, line);
+    } catch (const RegexFailure& failure) {
+      throw RegexFailure(failure.what() + std::string(" on line ") + std::to_string(number));
+    }
+
+    if (matched) {
       hits.lines.push_back(number);
       hits.hashes.push_back(lineHash(line));
     }
@@ -284,6 +188,7 @@ struct Matched {
   Document document;
   Found hits;
   std::string failure;
+  bool binary = false;
 };
 
 static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::vector<Found>& found) {
@@ -295,8 +200,8 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   size_t printed = 0;
   size_t unprinted = 0;
   size_t unprintedFiles = 0;
+  size_t binaries = 0;
   std::atomic<bool> spent = false;
-  std::vector<std::string> runs = query.regex ? requiredRuns(query.text) : std::vector<std::string>{query.text};
 
   if (!expandPlace(query.place, files, error)) {
     output << error << "\n";
@@ -311,13 +216,17 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
     Matched& slot = slots[index];
     Document& document = slot.document;
 
-    if (!loadText(files[index].name, files[index].resolved, document) || document.binary) return 0;
+    if (!loadText(files[index].name, files[index].resolved, document)) return 0;
+
+    slot.binary = document.binary;
+
+    if (slot.binary) return 0;
 
     slot.hits = {files[index].name, {}, {}, document.path};
 
     try {
-      matchText(query, runs, document, slot.hits);
-    } catch (const std::regex_error& failure) {
+      matchText(query, document, slot.hits);
+    } catch (const RegexFailure& failure) {
       slot.failure = failure.what();
     }
 
@@ -343,6 +252,8 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
       output << file << ": find regex failed: " << slot.failure << "\n";
       return false;
     }
+
+    binaries += slot.binary ? 1 : 0;
 
     if (hits.lines.empty()) return true;
 
@@ -397,6 +308,8 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   if (found.empty() && succeeded) output << "no line holds \"" << query.text << "\"\n";
 
   if (unprinted > 0) output << "... " << unprinted << " more lines in " << unprintedFiles << (unprintedFiles == 1 ? " file\n" : " files\n");
+
+  if (binaries > 0) output << binaries << (binaries == 1 ? " binary file skipped\n" : " binary files skipped\n");
 
   return succeeded;
 }

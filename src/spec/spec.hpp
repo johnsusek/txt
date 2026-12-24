@@ -1,9 +1,10 @@
 #pragma once
 
+#include "text/regex.hpp"
+
 #include <cstdint>
 #include <iosfwd>
 #include <optional>
-#include <regex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,7 +28,7 @@ struct Edit {
   std::string lastGuard;
   std::vector<std::string> body;
   std::vector<std::string> replacement;
-  std::wregex pattern;
+  Regex pattern;
   bool byText = false;
   bool keepsBefore = false;
   bool keepsAfter = false;
@@ -67,7 +68,7 @@ struct Query {
   std::string place;
   std::string text;
   bool regex = false;
-  std::wregex pattern;
+  Regex pattern;
   size_t context = 0;
   bool block = false;
 };
