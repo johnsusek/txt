@@ -52,4 +52,51 @@ $(fuzzed)/objects/vendor/%.o: vendor/%.c
 
 -include $(fuzzObjects:.o=.d)
 
-.PHONY: test fuzz
+# Mutation testing with Mull, whose plugin needs Homebrew's LLVM too. Every mutant runs against tests/run.sh, then each fuzz target replays its
+# corpus from make fuzz. They share one cache, so a fuzz target only runs the mutants still alive, and the ones nothing kills land in $(report).
+mull ?= $(HOME)/.local/mull
+mutated := $(out)/mutate
+report ?= $(mutated)/survivors.md
+workers ?= $(shell sysctl -n hw.ncpu)
+mullc := MULL_CONFIG=$(abspath mutate/mull.yml)
+mullFlags := -fpass-plugin=$(mull)/lib/mull-ir-frontend-23 -g -grecord-command-line
+mullRun := $(mullc) nice -n 15 $(mull)/bin/mull-runner --workers $(workers) --timeout 120000 --cache-path $(mutated)/cache.sqlite --reporters SQLite --report-dir $(mutated) --allow-surviving --no-output
+mutatedFuzzers := $(patsubst fuzz/%.cpp,$(mutated)/fuzz/%,$(wildcard fuzz/*.cpp))
+mutatedObjects := $(objects:$(out)/%=$(mutated)/objects/%)
+mutatedFuzzObjects := $(fuzzObjects:$(fuzzed)/objects/%=$(mutated)/fuzz/objects/%)
+
+mutate: $(mutated)/txt $(mutatedFuzzers)
+	rm -f $(mutated)/cache.sqlite $(mutated)/*.sqlite
+	rm -rf $(mutated)/crashes && mkdir -p $(mutated)/crashes
+	TXT=$(abspath $(mutated)/txt) $(mullRun) --report-name run --test-program bash $(mutated)/txt -- $(abspath tests/run.sh)
+	for name in $(notdir $(mutatedFuzzers)); do \
+	  test -d $(fuzzed)/corpus/$$name || { echo "no corpus for $$name: run make fuzz first"; exit 1; }; \
+	  $(mullRun) --report-name $$name $(mutated)/fuzz/$$name -- -runs=0 -artifact_prefix=$(abspath $(mutated)/crashes)/ $(abspath $(fuzzed)/corpus/$$name) || exit 1; \
+	done
+	bash mutate/report.sh $(mutated)/run.sqlite $(mutatedFuzzers:$(mutated)/fuzz/%=$(mutated)/%.sqlite) > $(report)
+
+$(mutated)/txt: $(mutatedObjects)
+	$(llvm)/clang++ -pthread -o $@ $(mutatedObjects)
+
+$(mutated)/objects/%.o: src/%.cpp mutate/mull.yml
+	mkdir -p $(dir $@)
+	$(mullc) $(llvm)/clang++ $(mullFlags) -std=c++20 -O0 -Isrc -isystem vendor -MMD -c -o $@ $<
+
+$(mutated)/objects/vendor/%.o: vendor/%.c
+	mkdir -p $(dir $@)
+	$(llvm)/clang -O2 -w -MMD -c -o $@ $<
+
+$(mutatedFuzzers): $(mutated)/fuzz/%: fuzz/%.cpp fuzz/harness.hpp $(mutatedFuzzObjects)
+	$(llvm)/clang++ -std=c++20 $(sanitizers) -fsanitize=fuzzer -Isrc -isystem vendor -o $@ $< $(mutatedFuzzObjects)
+
+$(mutated)/fuzz/objects/%.o: src/%.cpp mutate/mull.yml
+	mkdir -p $(dir $@)
+	$(mullc) $(llvm)/clang++ $(mullFlags) -std=c++20 $(sanitizers) -fsanitize=fuzzer-no-link -DTXT_POLL_LIMIT=100 -Isrc -isystem vendor -MMD -c -o $@ $<
+
+$(mutated)/fuzz/objects/vendor/%.o: vendor/%.c
+	mkdir -p $(dir $@)
+	$(llvm)/clang $(sanitizers) -fsanitize=fuzzer-no-link -w -MMD -c -o $@ $<
+
+-include $(mutatedObjects:.o=.d) $(mutatedFuzzObjects:.o=.d)
+
+.PHONY: test fuzz mutate

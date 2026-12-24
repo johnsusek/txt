@@ -1,0 +1,14 @@
+mutators:
+  - cxx_arithmetic
+  - cxx_bitwise
+  - cxx_boundary
+  - cxx_calls
+  - cxx_comparison
+  - cxx_decrement
+  - cxx_increment
+  - cxx_logical
+includePaths:
+  - /src/
+excludePaths:
+  - /src/server/
+  - /src/platform/
