@@ -10,7 +10,12 @@ extern "C" {
 }
 
 // libregexp polls every 10,000 steps, so this many polls is about a second of matching on one line before it is refused.
-constexpr size_t pollLimit = 10000;
+// The fuzz build sets a lower one, so patterns that backtrack give up fast and the fuzzer moves on.
+#ifndef TXT_POLL_LIMIT
+#define TXT_POLL_LIMIT 10000
+#endif
+
+constexpr size_t pollLimit = TXT_POLL_LIMIT;
 
 // The parser recurses once per nested group or set, so nesting this deep is refused before it runs off the stack.
 constexpr ptrdiff_t stackLimit = 128 * 1024;
