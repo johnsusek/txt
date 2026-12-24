@@ -1,5 +1,3 @@
-<h1 align="center">txt</h1>
-
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo-light.svg" width="96" alt="txt logo"></picture></p>
 <p align="center">A fast and lightweight C++ MCP server for searching, reading and editing text files.</p>
 
