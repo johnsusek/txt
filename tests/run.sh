@@ -235,6 +235,8 @@ EOF
 )
 check "past the end: status" 1 $?
 check "past the end: message" "sample.swift: 40 is past the last line, 10" "$report"
+refusal='spec line 1: no line range, and a text line that starts with @@ is written \@@'
+check "line 0 is no line" "$(printf '%s\n' "$refusal" "$refusal" "$refusal")" "$(run $'@@ sample.swift 0\nx'; run $'@@ sample.swift 0~\na\nb'; run $'@@ sample.swift 0-2\nx')"
 check "failed calls left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
 
 report=$(run <<'EOF'
@@ -283,6 +285,10 @@ EOF
 )
 check "substitute without text: status" 1 $?
 check "substitute without text: message" "sample.swift: 4~ takes the old text on one line and the new text on the next" "$report"
+report=$(run $'@@ sample.swift 4~\nx = 0\nx = 1\nx = 2')
+check "substitute with three lines: message" "sample.swift: 4~ takes the old text on one line and the new text on the next" "$report"
+report=$(run $'@@ sample.swift 4~\n\nx = 1')
+check "substitute without old text: message" "sample.swift: 4~ takes the old text on one line and the new text on the next" "$report"
 check "failed substitutes left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
 
 report=$(run '@@ read sample.swift 3-4 9')
@@ -293,6 +299,13 @@ check "print: open range" "$(printf '9\t  print(Point())\n10\t}')" "$report"
 
 report=$(run '@@ read sample.swift 11-')
 check "print: open range past the end" "sample.swift: 11 is past the last line, 10" "$report"
+check "print: a final line break" "$(printf '1\timport Foundation\n10 lines')" "$(run $'@@ read sample.swift 1\n')"
+check "print: line 0 is no line" "sample.swift 0-2: cannot read" "$(run '@@ read sample.swift 0-2')"
+check "print: a range too long for a number" "$(printf '%s\n' 'sample.swift 123456789012345678901234-: cannot read' 'sample.swift 1-123456789012345678901234: cannot read')" "$(run '@@ read sample.swift 123456789012345678901234-'; run '@@ read sample.swift 1-123456789012345678901234')"
+
+fixture range.swift
+run $'@@ range.swift 4-4 var x\n  var x = 1' > /dev/null
+check "a range of one line" "  var x = 1" "$(sed -n 4p range.swift)"
 
 { printf 'a\0b\n'; seq 1 2000; } > numbers.bin
 check "print: a line past the first 8000 bytes of a binary file" $'2001\t2000' "$(run '@@ read numbers.bin 2001')"
@@ -472,6 +485,7 @@ EOF
 )
 check "empty regex: status" 1 $?
 check "empty regex: message" "sample.swift: *~/ regex matches empty text" "$report"
+check "empty regex before another regex" "sample.swift: 4~/ regex matches empty text" "$(run $'@@ sample.swift 4~/\nx*\ny\n@@ 9~/\nprint\nshow')"
 
 report=$(run <<'EOF'
 @@ sample.swift 9~/
@@ -531,6 +545,9 @@ check "regex: an empty match right after a match at the end of a line" 'edge.txt
 check "regex: a literal ] is refused with the u flag's way to write it" 'spec line 1: find has a bad regex: syntax error; with the u flag a literal {, } or ] is written \{, \} or \]' "$(run $'@@ find/ edge.txt\na]')"
 check "regex: an octal escape is refused with the way to write a code" 'spec line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61' "$(run $'@@ find/ edge.txt\n\\141')"
 check "regex: a flag for the whole regex is refused with the way to put it on a group" "spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)a')"
+check "regex: a flag for the whole regex beside a ] gets only the group hint" "spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)items[0]')"
+check "regex: a literal { after text is refused with the u flag's way to write it" "spec line 1: find has a bad regex: invalid repetition count; with the u flag a literal {, } or ] is written \{, \} or \]" "$(run $'@@ find/ edge.txt\nif (x) {')"
+check "regex: a repeated quantifier gets no u flag hint" "spec line 1: find has a bad regex: nothing to repeat" "$(run $'@@ find/ edge.txt\na++')"
 
 fixture one.swift
 chmod 444 sample.swift
@@ -961,6 +978,8 @@ stray
 EOF
 )
 check "text after a read: message" "spec line 1: text after a header that takes none" "$report"
+check "read with its file on the next line" "spec line 1: read needs a file" "$(run $'@@ read\nunread.txt')"
+check "a spec with no headers" "nothing to do" "$(run '')"
 
 # Another process holds the folder lock for a second; an edit in that folder has to wait for it.
 mkdir locked
@@ -1313,6 +1332,10 @@ check "again with no key" "@@ again needs your key" "$(as "" '@@ again')"
 fresh=$(as "" '@@ read seed.txt' | head -1)
 check "again under a key that holds nothing" "@@ again has no held edits: it follows a refused call under your key" "$(as "${fresh#key }" '@@ again')"
 check "again after another header" "spec line 2: again goes first in its spec" "$(run $'@@ read hold.txt\n@@ again')"
+printf 'a\n' > again
+printf 'b\n' > with
+run $'@@ read again\n@@ read with\n@@ again 1 a\nA\n@@ with 1 b\nB' > /dev/null
+check "files named again and with take edits" "$(printf '%s\n' A B)" "$(cat again with)"
 
 printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
 run $'@@ hold.txt swap\none\n@@ with\nONE\n@@ swap\ntw0\n@@ with\nTWO\n@@ swap\nthr3e\n@@ with\nTHREE' > /dev/null
@@ -1335,6 +1358,12 @@ report=$(run $'@@ hold.txt swap\none\ntwo\n@@ with\nX\n@@ swap\ntwo\n@@ with\nY'
 check "of two edits that overlap the later is refused" "$(printf '%s\n' 'hold.txt: swap overlaps swap' "$(held 1 2)")" "$report"
 run '@@ again' > /dev/null
 check "of two edits that overlap the earlier is held" "$(printf '%s\n' 'X' 'three' 'four' 'five')" "$(cat hold.txt)"
+
+printf '%s\n' 'one' 'two' > hold.txt
+report=$(run $'@@ hold.txt swap\none\n@@ with\nONE\n@@ write heldwrite.txt\nnew\n@@ hold.txt swap\nnope\n@@ with\nz')
+check "a write between two edits is held as an edit of its own" "$(printf '%s\n' 'hold.txt: no line holds "nope", swap'"'"'s one line' "$(held 2 3)")" "$report"
+run '@@ again' > /dev/null
+check "again runs a held write" "new" "$(cat heldwrite.txt)"
 
 printf '%s\n' 'one' 'two' 'three' 'four' 'five' > hold.txt
 run $'@@ find hold.txt\none\n@@ % :~\none\nuno\n@@ hold.txt swap\nnope\n@@ with\nz' > /dev/null
@@ -1423,6 +1452,7 @@ printf 'x' > listed/two.txt
 printf 'bin\0ary' > listed/three.bin
 report=$(run '@@ find listed')
 check "a find with no text lists files" "$(printf '%s\n' '== listed/one.txt (2 lines)' '== listed/three.bin (binary)' '== listed/two.txt (1 line)')" "$report"
+check "a find with no text and a final line break lists files" "$report" "$(run $'@@ find listed\n')"
 
 mkdir -p ends
 printf 'a\n' > ends/1.txt
@@ -1457,15 +1487,19 @@ check "% :~ after a listing: message" "%: :~ needs a find with text" "$(tail -1 
 
 report=$(run $'@@ append1.txt $+ a\nz')
 check "\$+ with a guard" 'spec line 1: $+ takes no guard' "$report"
+check "0+ with a guard" 'spec line 1: 0+ takes no guard' "$(run $'@@ append1.txt 0+ a\nz')"
 
 report=$(run '@@ find/ listed')
 check "find/ with no text" "spec line 1: find takes its text on the one line after it" "$report"
+check "find with two lines of text" "spec line 1: find takes its text on the one line after it" "$(run $'@@ find listed\na\nb')"
+check "find/ without a place" "spec line 1: find needs a place to look" "$(run $'@@ find/\nPoint')"
 
 report=$(run '@@ find listed +2')
 check "a listing with +N" "spec line 1: find with +N takes its text on the line after it" "$report"
 
 report=$(run '@@ find listed +block')
 check "a listing with +block" "spec line 1: find with +block takes its text on the line after it" "$report"
+check "a + without a short count is part of the place" "$(printf '%s\n' 'listed +: no such file or folder' 'listed +99999999999999999999: no such file or folder')" "$(run '@@ find listed +'; run '@@ find listed +99999999999999999999')"
 
 mkdir -p ignoring/.git ignoring/out ignoring/src/gen ignoring/kept
 printf '%s\n' '# built files' 'out/' '*.log' '/src/gen' '!keep.log' > ignoring/.gitignore
@@ -1579,6 +1613,8 @@ check "a header with no path after a write" "third.txt is both written and edite
 report=$(run $'@@ find first.txt\nONE\n@@ write %\nnew')
 check "write to %" "spec line 3: write needs a file" "$report"
 check "write to %: file untouched" "$(printf '%s\n' 'ONE' 'two')" "$(cat first.txt)"
+check "write without a file" "spec line 1: write needs a file" "$(run $'@@ write\nnew')"
+check "a file written twice, with a find between" "spec line 5: rewritten.txt is written twice" "$(run $'@@ write rewritten.txt\na\n@@ find first.txt\nONE\n@@ write rewritten.txt\nb')"
 
 # One link that leads nowhere among 40 files: the walk has to pass it and still give every file.
 mkdir -p linked
@@ -1674,6 +1710,10 @@ check "a final line break picks no place for a swap: file" "$(printf '%s\n' foo 
 printf '%s\n' a b end c end '' z > gap.txt
 run $'@@ gap.txt swap\na\n@@ ...\nend\n' > /dev/null
 check "a final line break under @@ ... takes the nearest end" "$(printf '%s\n' c end '' z)" "$(cat gap.txt)"
+
+printf '%s\n' a '' b > oneblank.txt
+run $'@@ oneblank.txt swap\n' > /dev/null
+check "a swap of the one blank line a final line break makes" "$(printf '%s\n' a b)" "$(cat oneblank.txt)"
 
 printf '%s\n' 'café' '😀!' 'é' 'caf' > accents.txt
 run '@@ read accents.txt' > /dev/null
@@ -1801,6 +1841,7 @@ check "a swap whose first line is empty, where no line is" 'noblank.txt: no line
 printf 'a\n\nb\n' > blanks.txt
 check "a swap whose first line is spaces, where a blank line has none" 'blanks.txt: no line is "  ", the first of swap'"'"'s 2; line 2 is blank with other whitespace' "$(run $'@@ blanks.txt swap\n  \nb\n@@ with\nX')"
 check "an unescaped @@ text line names the escape" 'spec line 3: no line range, and a text line that starts with @@ is written \@@' "$(run $'@@ blanks.txt swap\nb\n@@ foo')"
+check "a refused header is named before a bad line under it" 'spec line 1: 1~ takes no guard' "$(run $'@@ blanks.txt 1~ b\n@@x')"
 
 printf '%s\n' l1 l2 l3 l4 l5 l6 > moves.txt
 run '@@ read moves.txt' > /dev/null
