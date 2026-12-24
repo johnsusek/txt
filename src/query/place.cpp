@@ -61,13 +61,26 @@ static std::string globRegex(const std::string& glob) {
   return result;
 }
 
-// Walks a folder for files, skipping hidden folders, node_modules and links to folders below it. A depth of 0 has no limit.
+// What stays the same through one walk: the pattern its files have to match, where they go, and the .gitignore rules of the folders it is inside.
+struct Walk {
+  bool trimDot;
+  const std::regex* pattern;
+  std::vector<PlaceFile>& files;
+  std::string& error;
+  std::vector<IgnoreRule> rules;
+};
+
+// Walks a folder for files, skipping hidden folders, node_modules, links to folders below it and what a .gitignore names. A depth of 0 has no limit.
 // A folder this process may not open, or one deleted since it was listed, is passed over; any other that cannot be listed fails the walk,
 // so a find never gives part of a tree as all of it.
 // resolved is the folder's own path with links followed. A file's resolved path is built from it, so only a link needs a lookup.
-static bool walk(const std::string& folder, const fs::path& resolved, size_t depth, bool trimDot, const std::regex* pattern, std::vector<PlaceFile>& files, std::string& error) {
+// below is the way from the folder the walk started in down to this one, ending in a slash.
+static bool walk(Walk& state, const std::string& folder, const fs::path& resolved, const std::string& below, size_t depth) {
   std::error_code failure;
   fs::directory_iterator iterator(folder, failure);
+  size_t held = state.rules.size();
+
+  loadIgnore(folder, "", below.size(), state.rules);
 
   for (; !failure && iterator != fs::directory_iterator(); iterator.increment(failure)) {
     const fs::directory_entry& entry = *iterator;
@@ -78,33 +91,45 @@ static bool walk(const std::string& folder, const fs::path& resolved, size_t dep
     std::error_code broken;
 
     if (entry.is_directory(broken)) {
-      bool skipped = name[0] == '.' || name == "node_modules" || depth == 1 || entry.is_symlink(broken);
+      bool skipped = name[0] == '.' || name == "node_modules" || depth == 1 || entry.is_symlink(broken) || ignored(state.rules, below + name, name, true);
 
-      if (!skipped && !walk(path, resolved / name, depth > 0 ? depth - 1 : 0, trimDot, pattern, files, error)) return false;
+      if (!skipped && !walk(state, path, resolved / name, below + name + "/", depth > 0 ? depth - 1 : 0)) return false;
 
       continue;
     }
 
-    if (!entry.is_regular_file(broken)) continue;
+    if (!entry.is_regular_file(broken) || ignored(state.rules, below + name, name, false)) continue;
 
-    if (trimDot && path.rfind("./", 0) == 0) path = path.substr(2);
+    if (state.trimDot && path.rfind("./", 0) == 0) path = path.substr(2);
 
-    if (pattern && !std::regex_match(path, *pattern)) continue;
+    if (state.pattern && !std::regex_match(path, *state.pattern)) continue;
 
-    files.push_back({path, entry.is_symlink(broken) ? fs::canonical(entry.path(), broken).string() : (resolved / name).string()});
+    state.files.push_back({path, entry.is_symlink(broken) ? fs::canonical(entry.path(), broken).string() : (resolved / name).string()});
   }
+
+  state.rules.resize(held);
 
   if (!failure || failure == std::errc::permission_denied || failure == std::errc::operation_not_permitted || failure == std::errc::no_such_file_or_directory) return true;
 
-  error = folder + ": cannot list: " + failure.message();
+  state.error = folder + ": cannot list: " + failure.message();
   return false;
+}
+
+// Walks from a folder named in a place. It is walked even where a .gitignore names it, since the rules are tested only on what is below it.
+static bool walkFrom(const std::string& base, size_t depth, bool trimDot, const std::regex* pattern, std::vector<PlaceFile>& files, std::string& error) {
+  std::error_code failure;
+  fs::path resolved = fs::canonical(base, failure);
+  Walk state{trimDot, pattern, files, error, {}};
+
+  loadIgnoreAbove(resolved.string(), state.rules);
+  return walk(state, base, resolved, "", depth);
 }
 
 bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::string& error) {
   std::error_code failure;
 
   // A place that is there as written is taken as written, so a folder named [id] is no pattern.
-  if (fs::is_directory(place, failure)) return walk(place, fs::canonical(place, failure), 0, false, nullptr, files, error);
+  if (fs::is_directory(place, failure)) return walkFrom(place, 0, false, nullptr, files, error);
 
   if (fs::is_regular_file(place, failure)) {
     files.push_back({place, fs::canonical(place, failure).string()});
@@ -129,7 +154,7 @@ bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::s
   try {
     std::regex pattern(globRegex(place));
 
-    if (!walk(base, fs::canonical(base, failure), depth, cut == std::string::npos, &pattern, files, error)) return false;
+    if (!walkFrom(base, depth, cut == std::string::npos, &pattern, files, error)) return false;
   } catch (const std::regex_error&) {
     files.resize(before);
     error = place + ": bad pattern";

@@ -1314,6 +1314,40 @@ check "find/ with no text" "spec line 1: find takes its text on the one line aft
 report=$(run '@@ find listed +2')
 check "a listing with +N" "spec line 1: find with +N takes its text on the line after it" "$report"
 
+report=$(run '@@ find listed +block')
+check "a listing with +block" "spec line 1: find with +block takes its text on the line after it" "$report"
+
+mkdir -p ignoring/.git ignoring/out ignoring/src/gen ignoring/kept
+printf '%s\n' '# built files' 'out/' '*.log' '/src/gen' '!keep.log' > ignoring/.gitignore
+printf 'c.txt\n' > ignoring/kept/.gitignore
+printf 'needle\n' | tee ignoring/out/a.txt ignoring/src/gen/b.txt ignoring/src/c.txt ignoring/kept/c.txt ignoring/trace.log > ignoring/keep.log
+
+check "find skips what a .gitignore names" "$(printf '%s\n' '== ignoring/keep.log' $'1\tneedle' '== ignoring/src/c.txt' $'1\tneedle')" "$(run $'@@ find ignoring\nneedle')"
+check "find below a folder follows the .gitignore above it" "$(printf '%s\n' '== ignoring/src/c.txt' $'1\tneedle')" "$(run $'@@ find ignoring/src\nneedle')"
+check "find in an ignored folder named as the place" "$(printf '%s\n' '== ignoring/out/a.txt' $'1\tneedle')" "$(run $'@@ find ignoring/out\nneedle')"
+check "a pattern skips what a .gitignore names" "== ignoring/keep.log (1 line)" "$(run '@@ find ignoring/*.log')"
+check "an ignored file named as the place" "$(printf '%s\n' '== ignoring/trace.log' $'1\tneedle')" "$(run $'@@ find ignoring/trace.log\nneedle')"
+
+mkdir -p blocks
+printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0' '  var y = 0' '}' '' 'func main() {' '  if ready {' '    print(Point())' '  }' '}' > blocks/shape.swift
+printf '%s\n' 'void draw()' '{' '  line();' '}' '' 'static bool walk(' '    int depth' ') {' '  return depth > 0;' '}' > blocks/shape.cpp
+{ echo 'func long() {'; for number in $(seq 1 45); do echo "  step$number()"; done; printf '%s\n' '  if ready {' '    target()' '  }' '}'; } > blocks/long.swift
+
+check "+block prints the block around a match" "$(printf '%s\n' '== blocks/shape.swift' $'8\tfunc main() {' $'9\t  if ready {' $'10\t    print(Point())' $'11\t  }' $'12\t}')" "$(run $'@@ find blocks/shape.swift +block\nprint(')"
+check "+block on a line that opens a block" "$(printf '%s\n' '== blocks/shape.swift' $'3\tstruct Point {' $'4\t  var x = 0' $'5\t  var y = 0' $'6\t}')" "$(run $'@@ find blocks/shape.swift +block\nstruct')"
+check "+block on a line outside any block" "$(printf '%s\n' '== blocks/shape.swift' $'1\timport Foundation')" "$(run $'@@ find blocks/shape.swift +block\nimport')"
+check "+block prints two matches in one block once" "$(printf '%s\n' '== blocks/shape.swift' $'3\tstruct Point {' $'4\t  var x = 0' $'5\t  var y = 0' $'6\t}')" "$(run $'@@ find blocks/shape.swift +block\nvar ')"
+check "+block takes in a brace on its own line" "$(printf '%s\n' '== blocks/shape.cpp' $'1\tvoid draw()' $'2\t{' $'3\t  line();' $'4\t}')" "$(run $'@@ find blocks/shape.cpp +block\nline()')"
+check "+block takes in a signature of several lines" "$(printf '%s\n' '== blocks/shape.cpp' $'6\tstatic bool walk(' $'7\t    int depth' $'8\t) {' $'9\t  return depth > 0;' $'10\t}')" "$(run $'@@ find blocks/shape.cpp +block\nreturn')"
+check "+block keeps to the largest block within its limit" "$(printf '%s\n' '== blocks/long.swift' $'47\t  if ready {' $'48\t    target()' $'49\t  }')" "$(run $'@@ find blocks/long.swift +block\ntarget')"
+check "+block prints a line alone when its block is past the limit" "$(printf '%s\n' '== blocks/long.swift' $'6\t  step5()')" "$(run $'@@ find blocks/long.swift +block\nstep5()')"
+
+{ echo 'func chain() {'; for number in $(seq 1 45); do echo "  step$number()"; done; printf '%s\n' '  if first {' '    one()' '  } else if second {' '    two()' '  } else {' '    three()' '  }' '}'; } > blocks/chain.swift
+check "+block prints one branch of a long chain" "$(printf '%s\n' '== blocks/chain.swift' $'49\t  } else if second {' $'50\t    two()' $'51\t  } else {')" "$(run $'@@ find blocks/chain.swift +block\ntwo()')"
+
+run $'@@ blocks/shape.swift 10\n    print(Point(), terminator: "")' > /dev/null
+check "a +block's lines count as read" '    print(Point(), terminator: "")' "$(sed -n 10p blocks/shape.swift)"
+
 mkdir -p many
 
 for number in $(seq 1 201); do

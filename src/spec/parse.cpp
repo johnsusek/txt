@@ -41,7 +41,7 @@ A call makes every one of its edits or none, and a reply that is not an error me
 Every header:
   @@ read PATH [N-M]...        print the file's lines with their numbers, or only lines N to M (N- to the end), then "COUNT lines" if the last line went unprinted
   @@ read PATH [N-M] outline   print only the lines that open an indented block, at the two shallowest indentations among them, or a Markdown file's headings at its two shallowest levels
-  @@ find PLACE [+N]           print each line that holds the text on the next line, numbered, under "== PATH" for its file; +N adds the N lines before and after each. With no text line, list the files in PLACE.
+  @@ find PLACE [+N]           print each line that holds the text on the next line, numbered, under "== PATH" for its file; +N adds the N lines before and after each, and +block in its place prints the indented block around each, up to 40 lines, so an edit by number can follow with no read. With no text line, list the files in PLACE.
   @@ find/ PLACE [+N]          find with the text read as a regex
   @@ write PATH                make the file hold the lines that follow
   @@ PATH swap                 find the lines that follow, which sit in the file as one block exactly once,
@@ -63,7 +63,7 @@ Every header:
 
 A read or find without `key` prints "key KEY" first. Keep that key, pass it as `key` on every later call, and never hand it to another agent, which gets its own.
 N and N-M replace, and write replaces a file, only lines read, found or written under your key; for write, in an earlier call. If anything else changed the file since, the lines from that change down have to be read again.
-A PLACE is a file, a folder (hidden folders skipped) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; every line it prints whole counts as read.
+A PLACE is a file, a folder (hidden folders and what a .gitignore names skipped, unless the PLACE names them) or a pattern with *, **, ?, [] and {a,b}. A find prints 200 lines at most, each cut at 300 characters; every line it prints whole counts as read.
 An outline leaves out a line that starts with a closing bracket or with a control word such as if, for or return. It prints 200 lines at most, cut like a find's, and those it prints whole count as read; the lines between two of them are one block, to read by its numbers.
 FIRST and LAST are optional guards: how line N and line M start, leading whitespace aside, with " ... " between the two, and an edit whose guard does not match is refused. In FIRST ... LAST, leave one side out for a blank line. N+ without a guard needs line N read under your key. Without guards an edit is taken only on lines that still have the numbers you last saw: after an edit adds or removes lines, the lines below it need their guards or a new read.
 swap needs no line numbers and no read. Its lines have to be in the file as written, indentation included, but the first may start part way through a line and the last may stop part way through one; the rest of those two lines stays. Do not find or read first to check: a swap whose lines are not there exactly once changes nothing, and the reply says where the match broke off or where the lines are twice. Name a long block by its first and last lines with "@@ ..." between them: the lines above it have to be in the file once, and the reply says which lines it took.
@@ -278,7 +278,7 @@ static bool checkFind(Query& query, std::vector<std::string>& body, std::string&
 
   query.listing = body.empty() && !query.regex;
 
-  if (query.listing && query.context > 0) error = "find with +N takes its text on the line after it";
+  if (query.listing && (query.context > 0 || query.block)) error = std::string("find with ") + (query.block ? "+block" : "+N") + " takes its text on the line after it";
 
   if (query.listing) return error.empty();
 
@@ -294,13 +294,18 @@ static bool checkFind(Query& query, std::vector<std::string>& body, std::string&
   return error.empty();
 }
 
-// A find header is "PLACE [+N]", where N is how many lines to print around each match.
+// A find header is "PLACE [+N]", where N is how many lines to print around each match, or "PLACE +block" to print the block around each.
 static bool parseFind(std::string rest, Query& query, std::string& error) {
   size_t space = rest.rfind(' ');
   std::string last = rest.substr(space == std::string::npos ? 0 : space + 1);
 
   if (space != std::string::npos && last.size() > 1 && last.size() < 5 && last[0] == '+' && last.find_first_not_of("0123456789", 1) == std::string::npos) {
     query.context = std::stoul(last.substr(1));
+    rest = trimmed(rest.substr(0, space));
+  }
+
+  if (space != std::string::npos && last == "+block") {
+    query.block = true;
     rest = trimmed(rest.substr(0, space));
   }
 

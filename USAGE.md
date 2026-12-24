@@ -98,7 +98,7 @@ src/point.swift:11 keeps "print(" before the swap
 
 ## Find and swap
 
-A find prints its matches, and `%` applies a swap to every file it matched. `@@ find src +2` would also print the two lines before and after each match.
+A find prints its matches, and `%` applies a swap to every file it matched. `@@ find src +2` would also print the two lines before and after each match, and `@@ find src +block` the indented block around each (the largest one of 40 lines or fewer), whose lines then count as read.
 
 ```
 @@ find src
@@ -166,7 +166,7 @@ src/point.swift:5 has to be read again: line 1 changed since it was read
 |---|---|
 | `@@ read PATH [N-M]...` | Print the file's lines with their numbers, or only lines N to M (`N-` runs to the end) |
 | `@@ read PATH [N-M]... outline` | Print only the lines that open an indented block, at the two shallowest indentations among them, or a Markdown file's headings |
-| `@@ find PLACE [+N]` | Print each line that holds the text on the next line, numbered, under `== PATH` for its file; `+N` adds the N lines before and after each. With no text line, list the files in `PLACE` |
+| `@@ find PLACE [+N]` | Print each line that holds the text on the next line, numbered, under `== PATH` for its file; `+N` adds the N lines before and after each, and `+block` in its place the indented block around each. With no text line, list the files in `PLACE` |
 | `@@ find/ PLACE [+N]` | The same, with the text read as a regex |
 | `@@ write PATH` | Make the file hold the lines that follow |
 | `@@ PATH N-M [FIRST ... LAST]` | Replace lines N to M with the lines that follow |
@@ -185,7 +185,7 @@ src/point.swift:5 has to be read again: line 1 changed since it was read
 - A `/` after `~` (`N~/`, `*~/`, `:~/`) reads the old text as an ECMAScript regex that matches within one line. `$1` in the new text stands for the first group.
 - An edit header with no lines after it deletes the range.
 - `FIRST` and `LAST` are optional guards, with ` ... ` between the two. In `FIRST ... LAST`, leaving one side out stands for a blank line.
-- A `PLACE` is a file, a folder or a pattern with `*`, `**`, `?`, `[]` and `{a,b}`. A find prints 200 lines at most, each cut at 300 characters, and every line it prints whole counts as read.
+- A `PLACE` is a file, a folder or a pattern with `*`, `**`, `?`, `[]` and `{a,b}`. Hidden folders and whatever a `.gitignore` names are skipped, unless the `PLACE` names them. A find prints 200 lines at most, each cut at 300 characters, and every line it prints whole counts as read.
 - A `PATH` or `PLACE` can hold spaces, written as they are, and each header takes one.
 - A text line that starts with `@@` is written `\@@`.
 - A line break at the very end of a spec is followed by one more line, a blank one, which an edit or swap writes. A write, a find and a one-line swap ignore it.

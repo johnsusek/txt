@@ -365,12 +365,13 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
       last = number;
     };
 
-    // Each match prints with its context, from where the match before it left off, so no line prints twice.
+    // Each match prints with its context or its block, from where the match before it left off, so no line prints twice.
     for (size_t number : hits.lines) {
-      size_t first = std::max(last + 1, number > query.context ? number - query.context : 1);
-      size_t end = std::min(document.lines.size(), number + query.context);
+      Range range = {number > query.context ? number - query.context : 1, std::min(document.lines.size(), number + query.context)};
 
-      for (size_t line = first; line <= end && printed < printLimit; line++) {
+      if (query.block && printed < printLimit) range = block(document, number);
+
+      for (size_t line = std::max(last + 1, range.first); line <= range.second && printed < printLimit; line++) {
         print(line);
       }
 

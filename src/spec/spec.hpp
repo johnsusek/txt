@@ -69,6 +69,7 @@ struct Query {
   bool regex = false;
   std::wregex pattern;
   size_t context = 0;
+  bool block = false;
 };
 
 // again says the spec starts with @@ again, which runs the edits the key's last refused call held.
