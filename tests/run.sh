@@ -397,6 +397,16 @@ EOF
 check "swap everywhere, no hit: status" 1 $?
 check "swap everywhere, no hit: message" 'letters.txt lacks "X"' "$report"
 
+printf '%s\n' 'aba' > touching.txt
+report=$(run $'@@ touching.txt *~\nb\nB\n@@ *~\na\nA')
+check "swaps everywhere that touch: report" "touching.txt: 1 swapped, 2 swapped" "$report"
+check "swaps everywhere that touch: file" "ABA" "$(cat touching.txt)"
+
+printf '%s\n' 'xabc' > clash.txt
+report=$(run $'@@ clash.txt *~\na\nA\n@@ *~\nc\nC\n@@ *~\nbc\nX')
+check "swaps everywhere that overlap: message" "$(printf '%s\n' 'clash.txt:1 *~ "bc" overlaps *~ "c"' "$(held 2 3)")" "$report"
+check "swaps everywhere that overlap: file untouched" "xabc" "$(cat clash.txt)"
+
 fixture sample.swift
 report=$(run <<'EOF'
 @@ sample.swift 3-6 struct ... }
@@ -1171,6 +1181,16 @@ run $'@@ sample.swift 4\n  var x = 2' > /dev/null
 check "unguarded edit of a line a swap's seam printed" "  var x = 2" "$(sed -n 4p sample.swift)"
 
 fixture sample.swift
+run $'@@ sample.swift 4~\nvar x\nvar w' > /dev/null
+run $'@@ sample.swift 4\n  var w = 1' > /dev/null
+check "unguarded edit of a line swapped by number" "  var w = 1" "$(sed -n 4p sample.swift)"
+
+fixture sample.swift
+run $'@@ sample.swift *~\nvar x\nvar w' > /dev/null
+run $'@@ sample.swift 4\n  var w = 1' > /dev/null
+check "unguarded edit of a line swapped everywhere" "  var w = 1" "$(sed -n 4p sample.swift)"
+
+fixture sample.swift
 run $'@@ sample.swift swap\n  var x = 0\n@@ with\n  var a = 1\n  var b = 1\n  var c = 1\n  var d = 1\n  var e = 1' > /dev/null
 report=$(run $'@@ sample.swift 6\n  var c = 2')
 check "unguarded edit of a swapped line the seam left out: status" 1 $?
@@ -1183,10 +1203,15 @@ check "seams that touch print each line once" "$(printf '%s\n' 'sample.swift:' $
 fixture sample.swift
 report=$(run $'@@ sample.swift 4\n  var a = 0\n  var b = 0\n  var c = 0\n  var d = 0\n  var e = 0')
 check "a seam of 5 written lines" "$(printf '%s\n' 'sample.swift: +4 from 5' $'2\t' $'3\tstruct Point {' $'4\t  var a = 0' $'5\t  var b = 0' '...' $'7\t  var d = 0' $'8\t  var e = 0' $'9\t  var y = 0' $'10\t}')" "$report"
+run $'@@ sample.swift 6\n  var c = 1' > /dev/null
+check "unguarded edit of a written line the seam left out" "  var c = 1" "$(sed -n 6p sample.swift)"
 
 fixture sample.swift
 report=$(run '@@ sample.swift 4-5')
 check "a seam of a cut" "$(printf '%s\n' 'sample.swift: -2 from 6' $'2\t' $'3\tstruct Point {' $'4\t}' $'5\t')" "$report"
+
+fixture sample.swift
+check "an insertion of no lines prints no seam" "ok" "$(run '@@ sample.swift 4+')"
 
 fixture sample.swift
 report=$(run $'@@ sample.swift 9\n  print(1)')
@@ -1198,6 +1223,12 @@ report=$(run $'@@ long.txt swap\na\n@@ with\nA')
 check "a seam cuts a long line" "$(printf '%s\n' 'long.txt:' $'1\tA' "2	${long:0:300}..." $'3\tc')" "$report"
 report=$(run $'@@ long.txt 2\ny')
 check "a line a seam cut stays unread" "long.txt:2 was not read" "$report"
+printf '%s\n' "a$long" 'b' > before.txt
+run $'@@ before.txt swap\nx\nb\n@@ with\ny\nB' > /dev/null
+check "a cut line a swap starts in stays unread" "before.txt:1 was not read" "$(run $'@@ before.txt 1 a\nz')"
+printf '%s\n' 'a' "b$long" > after.txt
+run $'@@ after.txt swap\na\nb\n@@ with\nA\nc' > /dev/null
+check "a cut line a swap ends in stays unread" "after.txt:2 was not read" "$(run $'@@ after.txt 2 c\nz')"
 
 mkdir -p seams
 for number in $(seq -w 1 70); do printf '%s\n' 'a' 'b' > "seams/$number.txt"; done
