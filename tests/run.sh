@@ -285,6 +285,9 @@ check "print: open range" "$(printf '9\t  print(Point())\n10\t}')" "$report"
 report=$(run '@@ read sample.swift 11-')
 check "print: open range past the end" "sample.swift: 11 is past the last line, 10" "$report"
 
+{ printf 'a\0b\n'; seq 1 2000; } > numbers.bin
+check "print: a line past the first 8000 bytes of a binary file" $'2001\t2000' "$(run '@@ read numbers.bin 2001')"
+
 printf '%s\n' 'import Foundation' '' 'struct Shape {' '  var sides = 0' '' '  func area() -> Double {' '    if sides > 2 {' '      return 1' '    } else {' '      return 0' '    }' '  }' '' '  var name: String { "shape" }' '}' '' 'func main()' '{' '  for side in 1...3 {' '    print(side)' '  }' '}' > shape.swift
 report=$(as "" '@@ read shape.swift outline' | tail -n +2)
 check "outline: the lines that open a block, then the count" "$(printf '3\tstruct Shape {\n6\t  func area() -> Double {\n17\tfunc main()\n22 lines')" "$report"
@@ -552,6 +555,25 @@ check "refused rename: status" 1 $?
 check "refused rename: message" "kept.swift: cannot replace" "$report"
 check "refused rename: first file put back" "$(cat untouched.swift)" "$(cat one.swift)"
 check "refused rename: no temporary files left" "" "$(ls | grep '\.txt-')"
+
+printf 'one\n' > twin.txt
+ln twin.txt twin2.txt
+run '@@ read twin.txt' > /dev/null
+report=$(run <<'EOF'
+@@ twin.txt 1 one
+two
+@@ write added.txt
+new
+@@ one.swift 1 import
+import AppKit
+@@ kept.swift 1 import
+import AppKit
+EOF
+)
+check "refused rename after three files: message" "kept.swift: cannot replace" "$report"
+check "refused rename after three files: hard link put back" "one 2" "$(cat twin2.txt) $(links twin.txt)"
+check "refused rename after three files: new file removed" "" "$(ls added.txt 2> /dev/null)"
+check "refused rename after three files: last file put back" "$(cat untouched.swift)" "$(cat one.swift)"
 allow_replace kept.swift
 
 fixture real.swift
@@ -1645,6 +1667,10 @@ check "a read leaves out the byte order mark" "$(printf '%s\n' $'1\timport x' $'
 check "a find/ anchored at the start of line 1 skips the byte order mark" "$(printf '%s\n' '== bom.txt' $'1\timport x')" "$(run $'@@ find/ bom.txt\n^import')"
 run $'@@ bom.txt 1 import\nimport y\n@@ 0+\ntop' > /dev/null
 check "a guard on line 1 and 0+ go after the byte order mark" "efbbbf746f700a696d706f727420790a620a" "$(xxd -p bom.txt)"
+printf '\xef\xbb\xbf' > bomonly.txt
+run '@@ read bomonly.txt' > /dev/null
+run $'@@ bomonly.txt 0+\ntop' > /dev/null
+check "a line added to a file holding only a byte order mark ends with a line break" "efbbbf746f700a" "$(xxd -p bomonly.txt)"
 
 printf '\xef\xbb\xbf# Title\n\ntext\n## Part\n' > bom.md
 check "a Markdown outline takes a heading on line 1 after a byte order mark" "$(printf '%s\n' $'1\t# Title' $'4\t## Part' '4 lines')" "$(run '@@ read bom.md outline')"
@@ -1662,6 +1688,8 @@ mkdir -p mixed
 printf 'abc\x00def\nabc\n' > mixed/data.bin
 printf 'xyz\n' > mixed/text.txt
 check "a find says how many binary files it skipped" "$(printf '%s\n' 'no line holds "abc"' '1 binary file skipped')" "$(run $'@@ find mixed\nabc')"
+{ head -c 8000 /dev/zero | tr '\0' a; printf '\0\nneedle\n'; } > late.txt
+check "a find reads a file whose first NUL comes after 8000 bytes" "$(printf '%s\n' '== late.txt' $'2\tneedle')" "$(run $'@@ find late.txt\nneedle')"
 
 printf 'foo  \nbar\n' > trail.txt
 check "a swap whose first line misses by trailing whitespace says so" 'trail.txt: no line ends with "foo", the first of swap'"'"'s 2; line 1 holds it with other trailing whitespace' "$(run $'@@ trail.txt swap\nfoo\nbar\n@@ with\nX')"
