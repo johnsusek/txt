@@ -1595,6 +1595,15 @@ run $'@@ crlfspec.txt 1 a\r\nA\r\n@@ lfspec.txt 1 a\r\nA\r\n@@ swap\r\nb\r\n@@ w
 check "a spec with CRLF line breaks writes none of its CRs to a CRLF file" "410d0a620d0a" "$(xxd -p crlfspec.txt)"
 check "a spec with CRLF line breaks writes none of its CRs to an LF file, and its swaps match" "410a420a" "$(xxd -p lfspec.txt)"
 
+printf '\xef\xbb\xbfimport x\nb\n' > bom.txt
+check "a read leaves out the byte order mark" "$(printf '%s\n' $'1\timport x' $'2\tb')" "$(run '@@ read bom.txt')"
+check "a find/ anchored at the start of line 1 skips the byte order mark" "$(printf '%s\n' '== bom.txt' $'1\timport x')" "$(run $'@@ find/ bom.txt\n^import')"
+run $'@@ bom.txt 1 import\nimport y\n@@ 0+\ntop' > /dev/null
+check "a guard on line 1 and 0+ go after the byte order mark" "efbbbf746f700a696d706f727420790a620a" "$(xxd -p bom.txt)"
+
+printf '\xef\xbb\xbf# Title\n\ntext\n## Part\n' > bom.md
+check "a Markdown outline takes a heading on line 1 after a byte order mark" "$(printf '%s\n' $'1\t# Title' $'4\t## Part' '4 lines')" "$(run '@@ read bom.md outline')"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

@@ -84,7 +84,7 @@ static void matchText(const Query& query, const Document& document, Found& hits)
   std::string_view text = document.original;
   const std::vector<std::string>& runs = query.pattern.runs;
   std::string lead = !query.regex ? query.text : runs.empty() ? "" : *std::max_element(runs.begin(), runs.end(), [](const std::string& left, const std::string& right) { return left.size() < right.size(); });
-  size_t start = 0;
+  size_t start = document.bom ? byteOrderMark.size() : 0;
   size_t number = 1;
 
   while (start < text.size()) {

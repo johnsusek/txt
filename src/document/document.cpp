@@ -49,7 +49,8 @@ static bool fill(const std::string& name, const std::string& resolved, Document&
   document.device = static_cast<uint64_t>(status.st_dev);
   document.inode = status.st_ino;
   document.binary = text.find('\0') < binaryHead;
-  document.finalNewline = text.empty() || text.back() == '\n';
+  document.bom = text.starts_with(byteOrderMark);
+  document.finalNewline = text.size() == (document.bom ? byteOrderMark.size() : 0) || text.back() == '\n';
 
   // A file is CRLF only when it has a line break and every one is \r\n. In any other file a \r stays part of its line, so a line no edit touches
   // is written back byte for byte. The search stops at the first lone \n, so an LF file is read only up to its first line break.
@@ -68,7 +69,7 @@ bool loadText(const std::string& name, const std::string& resolved, Document& do
 
 void splitLines(Document& document) {
   const std::string& text = document.original;
-  size_t position = 0;
+  size_t position = document.bom ? byteOrderMark.size() : 0;
   document.lines.reserve(std::count(text.begin(), text.end(), '\n') + 1);
 
   while (position < text.size()) {
@@ -109,8 +110,8 @@ bool create(const std::string& name, Document& document) {
 
 static std::string rendered(const Document& document) {
   std::string ending = document.carriageReturns ? "\r\n" : "\n";
-  std::string text;
-  size_t size = 0;
+  std::string text(document.bom ? byteOrderMark : "");
+  size_t size = text.size();
 
   for (const std::string& line : document.lines) {
     size += line.size() + ending.size();
