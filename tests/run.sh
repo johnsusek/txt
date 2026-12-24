@@ -1325,6 +1325,41 @@ check "% 0+ past the listing's limit: status" 1 $?
 check "% 0+ past the listing's limit: message" "%: 0+ needs every file of the find printed, and 1 of 201 were not; narrow the find" "$(tail -1 <<< "$report")"
 check "% 0+ past the listing's limit: files untouched" "x" "$(cat many/1.txt)"
 
+mkdir -p crowd
+
+for number in $(seq 1 400); do
+  printf 'x %s\n' "$number" > "crowd/$number.txt"
+done
+
+report=$(run $'@@ find crowd\nx')
+expected=$(ls crowd | LC_ALL=C sort | head -200 | while read -r name; do printf '== crowd/%s\n1\tx %s\n' "$name" "${name%.txt}"; done)
+check "a find over many files prints them in their order" "$(printf '%s\n' "$expected" '... 200 more lines in 200 files')" "$report"
+
+report=$(run '@@ find crowd')
+expected=$(ls crowd | LC_ALL=C sort | head -200 | sed 's/.*/== crowd\/& (1 line)/')
+check "a listing of many files prints them in their order" "$(printf '%s\n' "$expected" '... 200 more files')" "$report"
+
+mkdir -p stuck
+printf 'ab\n' > stuck/1.txt
+printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac b' > stuck/2.txt
+printf 'ab\n' > stuck/3.txt
+report=$(run $'@@ find/ stuck\n(a+)+b')
+check "a find regex that gives up: status" 1 $?
+check "a find regex that gives up: message" "$(printf '%s\n' '== stuck/1.txt' '1	ab' 'stuck/2.txt: find regex failed')" "$(sed 's/ regex failed.*/ regex failed/' <<< "$report")"
+
+# Twelve files of 9 MB that each match hold more text than a find keeps waiting, so its threads have to pause for the reply to catch up.
+mkdir -p heavy
+{ yes "$(printf '%0200d' 0)" | head -n 45000; echo needle; } > heavy/01.txt
+
+for number in $(seq -w 2 12); do
+  cp heavy/01.txt "heavy/$number.txt"
+done
+
+report=$(run $'@@ find heavy\nneedle')
+expected=$(for number in $(seq -w 1 12); do printf '== heavy/%s.txt\n45001\tneedle\n' "$number"; done)
+check "a find over more text than it keeps waiting prints the files in their order" "$expected" "$report"
+rm -rf heavy
+
 # Root reads a file of mode 000, so this find can only fail for another user.
 if [ "$(id -u)" != 0 ]; then
   mkdir -p partial/one partial/two

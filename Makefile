@@ -7,11 +7,11 @@ objects := $(sources:src/%.cpp=$(out)/%.o)
 stdlib := -stdlib=libc++
 
 $(out)/txt: $(objects)
-	clang++ $(stdlib) $(flags) $(LDFLAGS) -o $@ $(objects)
+	clang++ $(stdlib) -pthread $(flags) $(LDFLAGS) -o $@ $(objects)
 
 $(out)/%.o: src/%.cpp
 	mkdir -p $(dir $@)
-	clang++ $(stdlib) $(flags) -std=c++20 -O2 -Wall -Wextra -Isrc -isystem vendor -MMD -c -o $@ $<
+	clang++ $(stdlib) -pthread $(flags) -std=c++20 -O2 -Wall -Wextra -Isrc -isystem vendor -MMD -c -o $@ $<
 
 -include $(objects:.o=.d)
 

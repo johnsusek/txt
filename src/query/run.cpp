@@ -4,6 +4,7 @@
 #include "text/utf8.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <ostream>
 #include <string_view>
@@ -214,6 +215,13 @@ static void matchText(const Query& query, const std::vector<std::string>& runs, 
   }
 }
 
+// What a worker thread made of one file of a listing.
+struct Listed {
+  bool read = false;
+  bool binary = false;
+  size_t count = 0;
+};
+
 // Lists the files of a place with their line counts. A binary file is listed but left out of found, and files past the limit are found but not printed.
 static bool runListing(const Query& query, std::ostream& output, std::vector<Found>& found) {
   std::vector<PlaceFile> files;
@@ -230,34 +238,53 @@ static bool runListing(const Query& query, std::ostream& output, std::vector<Fou
 
   if (files.empty()) output << query.place << " has no files\n";
 
-  for (const auto& [file, resolved] : files) {
-    Document document;
+  std::vector<Listed> slots(files.size());
 
-    if (!loadText(file, resolved, document)) {
+  auto measure = [&](size_t index) -> size_t {
+    Document document;
+    Listed& slot = slots[index];
+    slot.read = loadText(files[index].name, files[index].resolved, document);
+    slot.binary = document.binary;
+    slot.count = std::count(document.original.begin(), document.original.end(), '\n') + (document.finalNewline ? 0 : 1);
+    return 0;
+  };
+
+  auto list = [&](size_t index) {
+    const auto& [file, resolved] = files[index];
+    const Listed& slot = slots[index];
+
+    if (!slot.read) {
       output << file << ": cannot read\n";
       succeeded = false;
-      continue;
+      return true;
     }
 
     bool printed = listed < printLimit;
     listed++;
 
-    if (printed && document.binary) output << "== " << file << " (binary)\n";
+    if (printed && slot.binary) output << "== " << file << " (binary)\n";
 
-    if (document.binary) continue;
+    if (slot.binary) return true;
 
-    const std::string& text = document.original;
-    size_t count = std::count(text.begin(), text.end(), '\n') + (document.finalNewline ? 0 : 1);
+    if (printed) output << "== " << file << " (" << slot.count << (slot.count == 1 ? " line)\n" : " lines)\n");
 
-    if (printed) output << "== " << file << " (" << count << (count == 1 ? " line)\n" : " lines)\n");
+    found.push_back({file, {}, {}, resolved, printed});
+    return true;
+  };
 
-    found.push_back({file, {}, {}, document.path, printed});
-  }
+  runOrdered(files.size(), measure, list);
 
   if (listed > printLimit) output << "... " << listed - printLimit << " more files\n";
 
   return succeeded;
 }
+
+// What a worker thread made of one file of a find: its text, kept only while the find can still print it, and the lines that matched or how the regex failed.
+struct Matched {
+  Document document;
+  Found hits;
+  std::string failure;
+};
 
 static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::vector<Found>& found) {
   if (query.listing) return runListing(query, output, found);
@@ -268,6 +295,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   size_t printed = 0;
   size_t unprinted = 0;
   size_t unprintedFiles = 0;
+  std::atomic<bool> spent = false;
   std::vector<std::string> runs = query.regex ? requiredRuns(query.text) : std::vector<std::string>{query.text};
 
   if (!expandPlace(query.place, files, error)) {
@@ -277,27 +305,46 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
   std::sort(files.begin(), files.end(), [](const PlaceFile& left, const PlaceFile& right) { return left.name < right.name; });
 
-  for (const auto& [file, resolved] : files) {
-    Document document;
+  std::vector<Matched> slots(files.size());
 
-    if (!loadText(file, resolved, document)) {
-      output << file << ": cannot read\n";
-      succeeded = false;
-      continue;
-    }
+  auto match = [&](size_t index) -> size_t {
+    Matched& slot = slots[index];
+    Document& document = slot.document;
 
-    if (document.binary) continue;
+    if (!loadText(files[index].name, files[index].resolved, document) || document.binary) return 0;
 
-    Found hits{file, {}, {}, document.path};
+    slot.hits = {files[index].name, {}, {}, document.path};
 
     try {
-      matchText(query, runs, document, hits);
+      matchText(query, runs, document, slot.hits);
     } catch (const std::regex_error& failure) {
-      output << file << ": find regex failed: " << failure.what() << "\n";
+      slot.failure = failure.what();
+    }
+
+    // Once the print budget is spent a file prints none of its text, so only its matches go to the calling thread.
+    if (slot.hits.lines.empty() || spent) document.original = std::string();
+
+    return document.original.size();
+  };
+
+  auto report = [&](size_t index) {
+    Matched slot = std::move(slots[index]);
+    Document& document = slot.document;
+    Found& hits = slot.hits;
+    const std::string& file = files[index].name;
+
+    if (document.path.empty()) {
+      output << file << ": cannot read\n";
+      succeeded = false;
+      return true;
+    }
+
+    if (!slot.failure.empty()) {
+      output << file << ": find regex failed: " << slot.failure << "\n";
       return false;
     }
 
-    if (hits.lines.empty()) continue;
+    if (hits.lines.empty()) return true;
 
     // A file past the print budget is not split, and the loop below then prints none of it and only counts its matches.
     if (printed < printLimit) splitLines(document);
@@ -340,7 +387,11 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
     hits.printed = last > 0;
     found.push_back(std::move(hits));
-  }
+    spent = printed >= printLimit;
+    return true;
+  };
+
+  if (!runOrdered(files.size(), match, report)) return false;
 
   if (found.empty() && succeeded) output << "no line holds \"" << query.text << "\"\n";
 

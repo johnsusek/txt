@@ -4,6 +4,7 @@
 
 #include "seen/seen.hpp"
 
+#include <functional>
 #include <iosfwd>
 #include <string>
 #include <vector>
@@ -23,6 +24,11 @@ struct PlaceFile {
 
 // Expands a find's place into the files it names.
 bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::string& error);
+
+// Runs work(index) on worker threads for every index below count, and take(index) on the calling thread for each index in order, once its work is done.
+// work returns how many bytes it left for its take to hold. The workers stay near the last index taken, and once those bytes pass a limit they start only the index
+// the caller waits for, which bounds what the caller holds for the ones not taken yet. A take that returns false ends the run, and so does this.
+bool runOrdered(size_t count, const std::function<size_t(size_t)>& work, const std::function<bool(size_t)>& take);
 
 // The numbers of the lines inside ranges that outline a document: in a Markdown file its headings, and in any other the lines that open
 // an indented block and start with neither a closing bracket nor a control word. Only the two shallowest depths found there are kept.
