@@ -32,6 +32,7 @@ fi
 # One server answers the whole run, since it keeps every key's record of read lines in memory.
 mkfifo "$pipes/requests" "$pipes/replies"
 "$tool" < "$pipes/requests" > "$pipes/replies" &
+server=$!
 exec 3> "$pipes/requests" 4< "$pipes/replies"
 
 # Sends one JSON-RPC message and leaves the line that answers it in $reply.
@@ -548,6 +549,7 @@ check "regex: a flag for the whole regex is refused with the way to put it on a 
 check "regex: a flag for the whole regex beside a ] gets only the group hint" "spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)items[0]')"
 check "regex: a literal { after text is refused with the u flag's way to write it" "spec line 1: find has a bad regex: invalid repetition count; with the u flag a literal {, } or ] is written \{, \} or \]" "$(run $'@@ find/ edge.txt\nif (x) {')"
 check "regex: a repeated quantifier gets no u flag hint" "spec line 1: find has a bad regex: nothing to repeat" "$(run $'@@ find/ edge.txt\na++')"
+check "regex: nothing to repeat beside a ] gets no u flag hint" "spec line 1: find has a bad regex: nothing to repeat" "$(run $'@@ find/ edge.txt\n*]')"
 
 fixture one.swift
 chmod 444 sample.swift
@@ -591,6 +593,14 @@ check "refused rename: status" 1 $?
 check "refused rename: message" "kept.swift: cannot replace" "$report"
 check "refused rename: first file put back" "$(cat untouched.swift)" "$(cat one.swift)"
 check "refused rename: no temporary files left" "" "$(ls | grep '\.txt-')"
+
+printf 'mine\n' > "bystander.txt.txt-$server-0"
+printf 'old\n' > bystander.txt
+run '@@ read bystander.txt' > /dev/null
+run $'@@ bystander.txt 1 old\nnew' > /dev/null
+check "an edit beside a file with its temporary's name" "new" "$(cat bystander.txt)"
+check "a file with a temporary's name is left alone" "mine" "$(cat "bystander.txt.txt-$server-0")"
+rm "bystander.txt.txt-$server-0"
 
 printf 'one\n' > twin.txt
 ln twin.txt twin2.txt
@@ -928,6 +938,27 @@ run > /dev/null <<'EOF'
 uno
 EOF
 check "lines written through a linked folder count as read" "uno" "$(cat actual/new.txt)"
+
+report=$(run <<'EOF'
+@@ write nest
+one
+@@ write nest/inner.txt
+two
+EOF
+)
+check "a file written as the folder of another: message" "$(printf '%s\n' 'nest is also the folder of nest/inner.txt' "$(held 1 2)")" "$report"
+check "a file written as the folder of another: nothing made" "" "$(ls -d nest 2>/dev/null)"
+
+fixture shut.swift
+freeze shut.swift
+run > /dev/null <<'EOF'
+@@ write fresh/deeper/new.txt
+new
+@@ shut.swift 1 import
+import AppKit
+EOF
+check "a refused call removes the folders it made" "" "$(ls -d fresh 2>/dev/null)"
+thaw shut.swift
 
 printf '%s\n' 'a' 'b' > unread.txt
 report=$(run <<'EOF'

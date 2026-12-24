@@ -284,6 +284,19 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     validate(files[index], document, records[index], errors, refused);
   }
 
+  // A file this call makes can't also be the folder of another one it makes.
+  for (size_t index = 0; index < files.size(); index++) {
+    if (!documents[index].created) continue;
+
+    for (size_t other = 0; other < files.size(); other++) {
+      if (!documents[other].created || !documents[other].path.starts_with(documents[index].path + "/")) continue;
+
+      errors.push_back(files[index].path + " is also the folder of " + files[other].path);
+      refuseFile(files[index]);
+      break;
+    }
+  }
+
   if (!errors.empty()) return refuse(errors, refused, std::move(sent), holder, keys, output);
 
   for (size_t index = 0; index < files.size(); index++) {

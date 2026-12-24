@@ -106,7 +106,7 @@ static bool parseLines(const std::string& token, Range& range) {
 static bool compile(const std::string& text, bool swaps, Regex& pattern, std::string& error) {
   if (!compileRegex(text, pattern, error)) {
     // u mode refuses some text older engines read as literal, so the refusal names the usual cause.
-    bool syntax = error == "syntax error" || error == "invalid repetition count" || error == "nothing to repeat";
+    bool syntax = error == "syntax error" || error == "invalid repetition count";
 
     if (syntax && text.find_first_of("{}]") != std::string::npos) error += "; with the u flag a literal {, } or ] is written \\{, \\} or \\]";
 

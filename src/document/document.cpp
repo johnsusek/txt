@@ -135,10 +135,27 @@ static bool writeText(const std::string& path, const std::string& text) {
   return !output.fail();
 }
 
+// Makes an empty file beside the path under a name nothing else holds, so a file that already has the name is never written over or removed.
+static std::string claimTemporary(const std::string& path) {
+  for (int attempt = 0; attempt < 100; attempt++) {
+    std::string name = path + ".txt-" + std::to_string(getpid()) + "-" + std::to_string(attempt);
+    int handle = open(name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+
+    if (handle >= 0) {
+      close(handle);
+      return name;
+    }
+
+    if (errno != EEXIST) return "";
+  }
+
+  return "";
+}
+
 // Writes the text to a new file beside the original and gives it the original's mode, extended attributes and ACL.
 // The modification time is left alone, so build tools see the change.
 static bool writeBeside(const std::string& path, const std::string& text, const std::string& temporary, bool created) {
-  if (!writeText(temporary, text)) return false;
+  if (temporary.empty() || !writeText(temporary, text)) return false;
 
   if (created) return true;
 
@@ -173,9 +190,10 @@ static bool replace(const std::string& temporary, const Document& document) {
 }
 
 std::string commit(const std::vector<Document>& documents) {
-  std::string suffix = ".txt-" + std::to_string(getpid());
   std::string error;
   std::vector<bool> linked(documents.size());
+  std::vector<std::string> temporaries(documents.size());
+  std::vector<std::filesystem::path> folders;
   size_t replaced = 0;
 
   for (size_t index = 0; index < documents.size(); index++) {
@@ -183,13 +201,23 @@ std::string commit(const std::vector<Document>& documents) {
     std::error_code failure;
     struct stat status;
 
-    if (document.created) std::filesystem::create_directories(std::filesystem::path(document.path).parent_path(), failure);
+    if (document.created) {
+      std::filesystem::path folder = std::filesystem::path(document.path).parent_path();
+
+      for (std::filesystem::path above = folder; !std::filesystem::exists(above, failure); above = above.parent_path()) {
+        folders.push_back(above);
+      }
+
+      std::filesystem::create_directories(folder, failure);
+    }
 
     // A rename would leave a file's other hard links on the old text, so a file with more than one is written in place.
     linked[index] = !document.created && stat(document.path.c_str(), &status) == 0 && status.st_nlink > 1;
     bool writable = document.created ? !failure : access(document.path.c_str(), W_OK) == 0;
 
-    if (writable && (linked[index] || writeBeside(document.path, rendered(document), document.path + suffix, document.created))) continue;
+    if (writable && !linked[index]) temporaries[index] = claimTemporary(document.path);
+
+    if (writable && (linked[index] || writeBeside(document.path, rendered(document), temporaries[index], document.created))) continue;
 
     error = document.name + ": cannot write";
     break;
@@ -211,7 +239,7 @@ std::string commit(const std::vector<Document>& documents) {
 
       if (linked[replaced] && writeText(document.path, rendered(document))) continue;
 
-      if (!linked[replaced] && replace(document.path + suffix, document)) continue;
+      if (!linked[replaced] && replace(temporaries[replaced], document)) continue;
 
       error = document.name + (document.created && errno == EEXIST ? ": made by something else during the call" : ": cannot replace");
 
@@ -227,19 +255,36 @@ std::string commit(const std::vector<Document>& documents) {
   // A step failed part way: put back the files already replaced and remove the ones made, so every file reads as it did before the call.
   for (size_t index = 0; index < replaced; index++) {
     const Document& document = documents[index];
-    std::string temporary = document.path + suffix;
+    // The temporary was renamed over the file, so the name it had is no longer this call's to remove.
+    std::string& temporary = temporaries[index];
+    temporary.clear();
 
     if (document.created && unlink(document.path.c_str()) == 0) continue;
 
     if (linked[index] && writeText(document.path, document.original)) continue;
 
-    if (!document.created && !linked[index] && writeBeside(document.path, document.original, temporary, false) && rename(temporary.c_str(), document.path.c_str()) == 0) continue;
+    if (!document.created && !linked[index]) {
+      temporary = claimTemporary(document.path);
+
+      if (writeBeside(document.path, document.original, temporary, false) && rename(temporary.c_str(), document.path.c_str()) == 0) {
+        temporary.clear();
+        continue;
+      }
+    }
 
     error += "; " + document.name + " could not be put back";
   }
 
-  for (const Document& document : documents) {
-    removeTemporary(document.path + suffix);
+  for (const std::string& temporary : temporaries) {
+    if (!temporary.empty()) removeTemporary(temporary);
+  }
+
+  // The folders made for new files go too, deepest first, and only those left empty.
+  std::sort(folders.begin(), folders.end(), [](const std::filesystem::path& left, const std::filesystem::path& right) { return left.native().size() > right.native().size(); });
+
+  for (const std::filesystem::path& folder : folders) {
+    std::error_code failure;
+    std::filesystem::remove(folder, failure);
   }
 
   return error;
