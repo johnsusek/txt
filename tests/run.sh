@@ -1617,6 +1617,27 @@ printf 'abc\x00def\nabc\n' > mixed/data.bin
 printf 'xyz\n' > mixed/text.txt
 check "a find says how many binary files it skipped" "$(printf '%s\n' 'no line holds "abc"' '1 binary file skipped')" "$(run $'@@ find mixed\nabc')"
 
+printf 'foo  \nbar\n' > trail.txt
+check "a swap whose first line misses by trailing whitespace says so" 'trail.txt: no line ends with "foo", the first of swap'"'"'s 2; line 1 holds it with other trailing whitespace' "$(run $'@@ trail.txt swap\nfoo\nbar\n@@ with\nX')"
+printf 'foo\r\nbar\nbaz\n' > mixedcr.txt
+check "a swap whose first line misses by a CR says so" 'mixedcr.txt: no line ends with "foo", the first of swap'"'"'s 2; line 1 holds it with a CR at its end; edit it by its number' "$(run $'@@ mixedcr.txt swap\nfoo\nbar\n@@ with\nX')"
+printf 'a\nb\r\nc\n' > middlecr.txt
+check "a swap whose middle line misses by a CR says so" 'middlecr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ middlecr.txt swap\na\nb\nc\n@@ with\nX')"
+printf 'foo\n' > spaced.txt
+check "a one-line swap quotes its trailing space" 'spaced.txt: no line holds "foo ", swap'"'"'s one line; line 1 holds it with other trailing whitespace' "$(run $'@@ spaced.txt swap\nfoo \n@@ with\nX')"
+printf 'a\nb\n' > noblank.txt
+check "a swap whose first line is empty, where no line is" 'noblank.txt: no line is empty, the first of swap'"'"'s 2' "$(run $'@@ noblank.txt swap\n\na\n@@ with\nX')"
+printf 'a\n\nb\n' > blanks.txt
+check "a swap whose first line is spaces, where a blank line has none" 'blanks.txt: no line is "  ", the first of swap'"'"'s 2; line 2 is blank with other whitespace' "$(run $'@@ blanks.txt swap\n  \nb\n@@ with\nX')"
+check "an unescaped @@ text line names the escape" 'spec line 3: no line range, and a text line that starts with @@ is written \@@' "$(run $'@@ blanks.txt swap\nb\n@@ foo')"
+
+printf '%s\n' l1 l2 l3 l4 l5 l6 > moves.txt
+run '@@ read moves.txt' > /dev/null
+check "a report names no line the call removed" 'moves.txt: -3 from 6' "$(run $'@@ moves.txt 2-3 l2 ... l3\nX\n@@ 4-5 l4 ... l5' | head -1)"
+printf '%s\n' l1 l2 l3 > moves.txt
+run '@@ read moves.txt' > /dev/null
+check "a report after 0+ and a replace of line 1 names line 2" 'moves.txt: +1 from 2' "$(run $'@@ moves.txt 0+\nT\n@@ 1 l1\nY' | head -1)"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'

@@ -185,12 +185,10 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
     uint64_t known = shift == 0 && !edit.byText ? markBits : seenBit;
     shift += change;
 
-    // Two edits can end at one line, an insertion after a replaced range or a second insertion. Only the last of them says how far the next line moved.
-    if (change != 0 && edit.end < lines.size()) {
-      if (!moves.empty() && moves.back().first == edit.end + 1) moves.pop_back();
+    // A move names the first line kept after an edit. One this edit removes, or the same line after a second insertion there, gives way to the line after this edit.
+    if (!moves.empty() && moves.back().first >= edit.start) moves.pop_back();
 
-      moves.push_back({edit.end + 1, shift});
-    }
+    if (edit.end < lines.size()) moves.push_back({edit.end + 1, shift});
 
     if (edit.kind == Kind::replace || !edit.body.empty()) written.push_back({result.size() + 1, edit.body.size()});
 

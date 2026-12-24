@@ -200,7 +200,7 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
   }
 
   if (position == std::string::npos) {
-    error = "no line range";
+    error = "no line range, and a text line that starts with @@ is written \\@@";
     return false;
   }
 
