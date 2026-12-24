@@ -78,7 +78,7 @@ def read(session, path, prefix):
   if "key" in session:
     arguments["key"] = session["key"]
 
-  step = call(session, "txt", arguments, prefix)
+  step = call(session, "tool", arguments, prefix)
 
   if "key" not in session and step["text"].startswith("key "):
     session["key"] = step["text"].split("\n", 1)[0][4:]
@@ -87,9 +87,9 @@ def read(session, path, prefix):
 
 
 def run(session, edit, path, prefix):
-  return call(session, "txt", {"spec": spec(path, edit)}, prefix)
+  return call(session, "tool", {"spec": spec(path, edit)}, prefix)
 
 
 def live(items, server):
   """The calls for a live session, one per edit."""
-  return {index: [{"tool": f"mcp__{server}__txt", "arguments": {"spec": spec(path, edit)}}] for index, edit, path in items}
+  return {index: [{"tool": f"mcp__{server}__tool", "arguments": {"spec": spec(path, edit)}}] for index, edit, path in items}

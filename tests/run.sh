@@ -44,7 +44,7 @@ send() {
 # Fails if the tool marked its result as an error.
 as() {
   local spec="${2-$(cat)}"
-  send "$(jq -cn --arg key "$1" --arg spec "$spec" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "txt", arguments: ({spec: $spec} + if $key == "" then {} else {key: $key} end)}}')"
+  send "$(jq -cn --arg key "$1" --arg spec "$spec" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: ({spec: $spec} + if $key == "" then {} else {key: $key} end)}}')"
   jq -r '.result.content[0].text' <<< "$reply"
   [ "$(jq '.result.isError' <<< "$reply")" == "false" ]
 }
@@ -901,10 +901,10 @@ PLAIN
 EOF
 check "bytes that are not UTF-8: kept on a line no edit touches" "636166e90a504c41494e0a" "$(xxd -p latin.txt)"
 
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"txt","arguments":{"spec":"@@ write escapes.txt\n\ud83d\ude00\t\"\\ \u00e9"}}}'
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ write escapes.txt\n\ud83d\ude00\t\"\\ \u00e9"}}}'
 check "JSON escapes in a spec reach the file as their characters" "$(printf '\xf0\x9f\x98\x80\t"\\ \xc3\xa9')" "$(cat escapes.txt)"
 
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"txt","arguments":{"spec":["@@ read seed.txt"]}}}'
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt"]}}}'
 check "a spec that is no string" '["spec has to be a string, and so does key if there is one",true]' "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
 
 fixture sample.swift
@@ -1404,7 +1404,7 @@ for number in $(seq 1 120); do
   printf 'alpha\n' > "wide/$number/file.txt"
 done
 
-call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "txt", arguments: {spec: $spec}}}')
+call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: {spec: $spec}}}')
 check "an edit in more folders than the soft limit on open files" false "$( (ulimit -S -n 64; "$tool" <<< "$call") | jq '.result.isError')"
 check "an edit in more folders than the soft limit on open files: file" "omega" "$(cat wide/120/file.txt)"
 
@@ -1520,9 +1520,9 @@ check "discover" '["probe","complete",["2026-07-28"],{},"txt"]' "$(jq -c '[.id, 
 check "discover sends instructions" "true" "$(jq -r '.result.instructions | startswith("txt reads")' <<< "$reply")"
 
 send '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{'"$version"'}}'
-check "tools/list from a request that names its version" '["txt",["spec"],"complete",3600000,"public"]' "$(jq -c '[.result.tools[0].name, .result.tools[0].inputSchema.required, .result.resultType, .result.ttlMs, .result.cacheScope]' <<< "$reply")"
+check "tools/list from a request that names its version" '["tool",["spec"],"complete",3600000,"public"]' "$(jq -c '[.result.tools[0].name, .result.tools[0].inputSchema.required, .result.resultType, .result.ttlMs, .result.cacheScope]' <<< "$reply")"
 
-send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"txt","arguments":{"spec":"@@ read seed.txt","key":"'"$key"'"},'"$version"'}}'
+send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ read seed.txt","key":"'"$key"'"},'"$version"'}}'
 check "tools/call from a request that names its version" '["1\tseed",false,"complete"]' "$(jq -c '[.result.content[0].text, .result.isError, .result.resultType]' <<< "$reply")"
 
 send '{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}}'
@@ -1540,7 +1540,7 @@ send '{"jsonrpc":"2.0","id":"after","method":"ping"}'
 check "a notification gets no reply" '{"id":"after","jsonrpc":"2.0","result":{}}' "$reply"
 
 send '{"jsonrpc":"2.0","id":7,"method":"tools/list"}'
-check "tools/list after a handshake" '["txt",null]' "$(jq -c '[.result.tools[0].name, .result.resultType]' <<< "$reply")"
+check "tools/list after a handshake" '["tool",null]' "$(jq -c '[.result.tools[0].name, .result.resultType]' <<< "$reply")"
 
 send 'not json'
 check "a line that is not JSON" '[null,-32700]' "$(jq -c '[.id, .error.code]' <<< "$reply")"

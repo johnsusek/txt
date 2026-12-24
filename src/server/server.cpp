@@ -17,7 +17,7 @@ static const json serverInfo = {{"name", "txt"}, {"version", "0.1.0"}};
 static const json capabilities = {{"tools", json::object()}};
 
 static const json tool = {
-  {"name", "txt"},
+  {"name", "tool"},
   {"title", "Text editor"},
   {"description", usage},
   {"inputSchema", {
@@ -102,7 +102,7 @@ static json answer(const json& request, Keys& keys) {
     result = {{"supportedVersions", json::array({modern})}, {"capabilities", capabilities}, {"instructions", instructions}};
   } else if (method == "tools/list") {
     result = {{"tools", json::array({tool})}};
-  } else if (method == "tools/call" && text(params, "name") == "txt") {
+  } else if (method == "tools/call" && text(params, "name") == "tool") {
     result = callTool(member(params, "arguments"), keys);
   } else if (method == "tools/call") {
     return failure(-32602, "Unknown tool: " + text(params, "name"));

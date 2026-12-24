@@ -1,6 +1,6 @@
 # Usage
 
-The `txt` tool takes two arguments: `spec`, and `key` once a call has printed one. A spec is a list of headers that start with `@@`, each followed by the lines it needs. The examples below show the `spec` an agent sends and the text that comes back.
+The server's one tool, `tool`, takes two arguments: `spec`, and `key` once a call has printed one. A spec is a list of headers that start with `@@`, each followed by the lines it needs. The examples below show the `spec` an agent sends and the text that comes back.
 
 ## Read
 
