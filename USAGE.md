@@ -83,7 +83,7 @@ A swap names the lines to change by their text. They have to be in the file as w
 src/point.swift: +1 from 6
 ```
 
-The first line may start part way through a file line and the last may stop part way through one. The rest of those two lines goes in front of the first new line and behind the last, and the reply quotes any of it that is more than indentation:
+The first line may start part way through a file line and the last may stop part way through one. The rest of those two lines goes in front of the first new line and behind the last, and the reply prints the lines around the edit as they now are:
 
 ```
 @@ src/point.swift swap
@@ -93,7 +93,11 @@ Point(x: 1))
 ```
 
 ```
-src/point.swift:11 keeps "print(" before the swap
+src/point.swift:
+7	
+8	func main() {
+9	  print(Point(x: 1))
+10	}
 ```
 
 ## Find and swap
@@ -182,7 +186,7 @@ src/point.swift:5 has to be read again: line 1 changed since it was read
 
 - A header without a path edits the same file as the header before it.
 - `%` with no find before it in the spec stands for the key's last find, until a call edits one of its files.
-- A `/` after `~` (`N~/`, `*~/`, `:~/`) reads the old text as an ECMAScript regex that matches within one line. `$1` in the new text stands for the first group.
+- A `/` after `~` (`N~/`, `*~/`, `:~/`) reads the old text as an ECMAScript regex with the `u` flag, which matches within one line. In the new text `$1` stands for the first group, `$<name>` for a named one, `$&` for the match and `$$` for a dollar sign.
 - An edit header with no lines after it deletes the range.
 - `FIRST` and `LAST` are optional guards, with ` ... ` between the two. In `FIRST ... LAST`, leaving one side out stands for a blank line.
 - A `PLACE` is a file, a folder or a pattern with `*`, `**`, `?`, `[]` and `{a,b}`. A find prints 200 lines at most, each cut at 300 characters, and every line it prints whole counts as read.

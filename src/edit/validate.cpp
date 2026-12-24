@@ -341,7 +341,7 @@ static void checkEdit(const std::string& path, const Document& document, const R
   if (edit.kind == Kind::swap) {
     try {
       checkSwap(path, document, edit, errors);
-    } catch (const std::regex_error& failure) {
+    } catch (const RegexFailure& failure) {
       errors.push_back(path + ": " + edit.label + " regex failed: " + failure.what());
     }
 

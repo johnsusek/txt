@@ -463,21 +463,21 @@ check "failed regexes left the file alone" "$(cat untouched.swift)" "$(cat sampl
 printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab' > slow.txt
 report=$(run <<'EOF'
 @@ slow.txt *~/
-(a+)+b
+(a|a)*b
 X
 EOF
 )
 check "regex that gives up, everywhere: status" 1 $?
-check "regex that gives up, everywhere: message" "slow.txt: *~/ regex failed" "${report:0:26}"
+check "regex that gives up, everywhere: message" "slow.txt:1 *~/ regex failed: too many steps" "$(head -1 <<< "$report")"
 
 report=$(run <<'EOF'
 @@ slow.txt 1~/
-(a+)+b
+(a|a)*b
 X
 EOF
 )
 check "regex that gives up, on a line: status" 1 $?
-check "regex that gives up, on a line: message" "slow.txt: 1~/ regex failed" "${report:0:26}"
+check "regex that gives up, on a line: message" "slow.txt: 1~/ regex failed: too many steps" "$(head -1 <<< "$report")"
 
 report=$(run <<'EOF'
 @@ slow.txt *~/
@@ -485,9 +485,27 @@ report=$(run <<'EOF'
 X
 EOF
 )
-check "regex that gives up on empty text: status" 1 $?
-check "regex that gives up on empty text: message" "slow.txt: *~/ has a bad regex" "${report:0:29}"
+check "regex that matches empty text through nested quantifiers" "slow.txt: *~/ regex matches empty text" "$report"
 check "regexes that gave up left the file alone" "$(printf '%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac' 'ab')" "$(cat slow.txt)"
+
+printf '%s\n' 'abcbd' 'x = 1, y: 2' 'xa ya' 'a' > js.txt
+run $'@@ js.txt *~/\nb\n[$`]' > /dev/null
+check "regex: \$\` is all the line before each match" 'a[a]c[abc]d' "$(sed -n 1p js.txt)"
+run $'@@ js.txt 2~/\n(?<name>\\w) = (\\d)\n$<name>:$2:$0:$00:$5' > /dev/null
+check "regex: named groups, and \$0 or a group past the last kept as written" 'x:1:$0:$00:$5, y: 2' "$(sed -n 2p js.txt)"
+run $'@@ js.txt 2~/\n(y): 2\n$10' > /dev/null
+check "regex: \$10 with one group is \$1 then 0" 'x:1:$0:$00:$5, y0' "$(sed -n 2p js.txt)"
+run $'@@ js.txt 3~/\n(?<=y)a\nB' > /dev/null
+check "regex: lookbehind" 'xa yB' "$(sed -n 3p js.txt)"
+run $'@@ js.txt 3~/\n(?i:XA)\nC' > /dev/null
+check "regex: a flag on a group" 'C yB' "$(sed -n 3p js.txt)"
+run $'@@ js.txt 4~/\n(x)?a\\1\nD' > /dev/null
+check "regex: a reference to a group that took no part matches empty" 'D' "$(sed -n 4p js.txt)"
+printf 'a\n' > edge.txt
+check "regex: an empty match right after a match at the end of a line" 'edge.txt:1 regex matches empty text' "$(run $'@@ edge.txt *~/\na|\\b\nX' | head -1)"
+check "regex: a literal ] is refused with the u flag's way to write it" 'spec line 1: find has a bad regex: syntax error; with the u flag a literal {, } or ] is written \{, \} or \]' "$(run $'@@ find/ edge.txt\na]')"
+check "regex: an octal escape is refused with the way to write a code" 'spec line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61' "$(run $'@@ find/ edge.txt\n\\141')"
+check "regex: a flag for the whole regex is refused with the way to put it on a group" "spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)a')"
 
 fixture one.swift
 chmod 444 sample.swift
@@ -1347,6 +1365,9 @@ report=$(run $'@@ find/ stuck\n(a+)+b')
 check "a find regex that gives up: status" 1 $?
 check "a find regex that gives up: message" "$(printf '%s\n' '== stuck/1.txt' '1	ab' 'stuck/2.txt: find regex failed')" "$(sed 's/ regex failed.*/ regex failed/' <<< "$report")"
 
+printf '%s\n' x "$(printf 'a%.0s' {1..20000})bc" > long.txt
+check "a find regex that is quadratic on a long line gives up on it" 'long.txt: find regex failed: too many steps on line 2' "$(run $'@@ find/ long.txt\na[^b]*c')"
+
 # Twelve files of 9 MB that each match hold more text than a find keeps waiting, so its threads have to pause for the reply to catch up.
 mkdir -p heavy
 { yes "$(printf '%0200d' 0)" | head -n 45000; echo needle; } > heavy/01.txt
@@ -1448,8 +1469,8 @@ report=$(run $'@@ find/ blank.txt\n^\\s*$')
 check "find/ with a regex that matches empty text" "$(printf '%s\n' '== blank.txt' $'2\t')" "$report"
 
 printf '%s\n' 'foo(1)' 'bar_baz(2)' > named.txt
-report=$(run $'@@ find/ named.txt\n[[:alpha:]_][[:alnum:]_]*\\(')
-check "find/ with a class inside a set" "$(printf '%s\n' '== named.txt' $'1\tfoo(1)' $'2\tbar_baz(2)')" "$report"
+report=$(run $'@@ find/ named.txt\n[\\p{L}_][\\p{L}\\d_]*\\(')
+check "find/ with a property class in a set" "$(printf '%s\n' '== named.txt' $'1\tfoo(1)' $'2\tbar_baz(2)')" "$report"
 
 printf '%s\n' 'a' 'b' > spaced.txt
 run $'@@ spaced.txt swap \na\n@@ with \nA' > /dev/null
