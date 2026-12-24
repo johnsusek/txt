@@ -281,9 +281,14 @@ std::string substituted(const Regex& regex, const Match& match, std::string_view
     } else if (next == '<' && named && replacement.find('>', index + 2) != std::string_view::npos) {
       size_t close = replacement.find('>', index + 2);
       std::string_view name = replacement.substr(index + 2, close - index - 2);
-      auto found = std::find(regex.names.begin(), regex.names.end(), name);
 
-      if (!name.empty() && found != regex.names.end()) group(found - regex.names.begin());
+      // Groups in different branches of an | can share a name, and the one that took part gives the text.
+      for (size_t number = 1; !name.empty() && number < regex.groups; number++) {
+        if (regex.names[number] != name || match[number].first == std::string_view::npos) continue;
+
+        group(number);
+        break;
+      }
 
       index = close;
     } else {

@@ -120,28 +120,39 @@ static Glob pieces(const std::string& glob) {
 }
 
 // Whether the path from byte at on fits the glob from piece index on. No piece but ** takes a /, and a negated set takes none either.
-static bool fits(const Glob& glob, size_t index, std::string_view path, size_t at) {
+// failed marks each * or ** already tried from a byte in vain, one entry per piece and byte. Without it a glob of many stars tries every
+// way to split a long name among them, and five stars on a name of 200 characters take minutes.
+static bool fits(const Glob& glob, size_t index, std::string_view path, size_t at, std::vector<bool>& failed) {
   if (index == glob.size()) return at == path.size();
 
   const Piece& piece = glob[index];
+  size_t tried = index * (path.size() + 1) + at;
 
-  if (piece.kind == Piece::Kind::text) return path.compare(at, piece.text.size(), piece.text) == 0 && fits(glob, index + 1, path, at + piece.text.size());
+  if (piece.kind == Piece::Kind::text) return path.compare(at, piece.text.size(), piece.text) == 0 && fits(glob, index + 1, path, at + piece.text.size(), failed);
+
+  if (failed[tried]) return false;
 
   if (piece.kind == Piece::Kind::folders) {
     for (size_t from = at;; from++) {
-      if (fits(glob, index + 1, path, from)) return true;
+      if (fits(glob, index + 1, path, from, failed)) return true;
 
       from = path.find('/', from);
 
-      if (from == std::string_view::npos) return false;
+      if (from != std::string_view::npos) continue;
+
+      failed[tried] = true;
+      return false;
     }
   }
 
   if (piece.kind == Piece::Kind::anything || piece.kind == Piece::Kind::star) {
     for (size_t from = at;;) {
-      if (fits(glob, index + 1, path, from)) return true;
+      if (fits(glob, index + 1, path, from, failed)) return true;
 
-      if (from == path.size() || (piece.kind == Piece::Kind::star && path[from] == '/')) return false;
+      if (from == path.size() || (piece.kind == Piece::Kind::star && path[from] == '/')) {
+        failed[tried] = true;
+        return false;
+      }
 
       nextPoint(path, from);
     }
@@ -157,7 +168,7 @@ static bool fits(const Glob& glob, size_t index, std::string_view path, size_t a
     if (member == piece.negated) return false;
   }
 
-  return fits(glob, index + 1, path, at);
+  return fits(glob, index + 1, path, at, failed);
 }
 
 // Walks a folder for files, skipping hidden folders, node_modules and links to folders below it. A depth of 0 has no limit.
@@ -167,6 +178,7 @@ static bool fits(const Glob& glob, size_t index, std::string_view path, size_t a
 static bool walk(const std::string& folder, const fs::path& resolved, size_t depth, bool trimDot, const std::vector<Glob>* globs, std::vector<PlaceFile>& files, std::string& error) {
   std::error_code failure;
   fs::directory_iterator iterator(folder, failure);
+  std::vector<bool> failed;
 
   for (; !failure && iterator != fs::directory_iterator(); iterator.increment(failure)) {
     const fs::directory_entry& entry = *iterator;
@@ -188,7 +200,12 @@ static bool walk(const std::string& folder, const fs::path& resolved, size_t dep
 
     if (trimDot && path.rfind("./", 0) == 0) path = path.substr(2);
 
-    if (globs && std::none_of(globs->begin(), globs->end(), [&](const Glob& glob) { return fits(glob, 0, path, 0); })) continue;
+    auto fitsPath = [&](const Glob& glob) {
+      failed.assign(glob.size() * (path.size() + 1), false);
+      return fits(glob, 0, path, 0, failed);
+    };
+
+    if (globs && std::none_of(globs->begin(), globs->end(), fitsPath)) continue;
 
     files.push_back({path, entry.is_symlink(broken) ? fs::canonical(entry.path(), broken).string() : (resolved / name).string()});
   }

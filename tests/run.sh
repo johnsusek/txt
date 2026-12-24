@@ -501,6 +501,9 @@ run $'@@ js.txt 3~/\n(?i:XA)\nC' > /dev/null
 check "regex: a flag on a group" 'C yB' "$(sed -n 3p js.txt)"
 run $'@@ js.txt 4~/\n(x)?a\\1\nD' > /dev/null
 check "regex: a reference to a group that took no part matches empty" 'D' "$(sed -n 4p js.txt)"
+printf 'b ax\n' > branches.txt
+run $'@@ branches.txt *~/\n(?<n>a)x|(?<n>b)\n[$<n>]' > /dev/null
+check "regex: a name two branches share stands for the group that took part" '[b] [a]' "$(cat branches.txt)"
 printf 'a\n' > edge.txt
 check "regex: an empty match right after a match at the end of a line" 'edge.txt:1 regex matches empty text' "$(run $'@@ edge.txt *~/\na|\\b\nX' | head -1)"
 check "regex: a literal ] is refused with the u flag's way to write it" 'spec line 1: find has a bad regex: syntax error; with the u flag a literal {, } or ] is written \{, \} or \]' "$(run $'@@ find/ edge.txt\na]')"
@@ -749,6 +752,14 @@ check "glob: a negated set takes no /" 'globs/**/src[!x]a.rs matches no file' "$
 check "glob: two slashes in a row are one" 'globs/src/a.rs' "$(listed 'globs/src//*.rs')"
 check "glob: ? takes one character of two bytes" "$(printf '%s\n' globs/a.txt globs/b.txt globs/c.txt globs/é.txt)" "$(listed 'globs/?.txt')"
 check "glob: a set holds a character of two bytes" 'globs/é.txt' "$(listed 'globs/[é].txt')"
+
+# Four stars tried every way over a name of 200 characters take about 15 seconds.
+mkdir -p stars
+printf 'x\n' > "stars/$(printf 'a%.0s' {1..200})"
+SECONDS=0
+check "glob: many stars over a long name" 'stars/*a*a*a*a*q matches no file' "$(run '@@ find stars/*a*a*a*a*q')"
+check "glob: many stars over a long name take no time" 1 $((SECONDS < 5))
+check "glob: many stars over a long name that fits" "stars/$(printf 'a%.0s' {1..200})" "$(listed 'stars/*a*a*a*a*a*a*a*a*')"
 
 report=$(run $'@@ find nothing/*.swift\nold')
 check "find in a place with no files: status" 1 $?
@@ -1608,6 +1619,7 @@ mkdir -p spaces
 printf '%s\n' 'a  b' 'c' > spaces/one.txt
 printf '%s\n' 'd' > spaces/two.txt
 check "a find of text made of spaces is no listing" "$(printf '%s\n' '== spaces/one.txt' $'1\ta  b')" "$(run $'@@ find spaces\n  ')"
+check "a find drops a line of spaces after its text" "$(printf '%s\n' '== spaces/one.txt' $'2\tc')" "$(run $'@@ find spaces/one.txt\nc\n   ')"
 check "find +N with text made of spaces" "$(printf '%s\n' '== spaces/one.txt' $'1\ta  b' $'2\tc')" "$(run $'@@ find spaces/one.txt +1\n ')"
 run $'@@ find spaces\n  \n@@ % *~\n  \n_' > /dev/null
 check "a find and swap of text made of spaces" "$(printf '%s\n' a_b c d)" "$(cat spaces/one.txt spaces/two.txt)"
@@ -1623,6 +1635,14 @@ printf 'foo\r\nbar\nbaz\n' > mixedcr.txt
 check "a swap whose first line misses by a CR says so" 'mixedcr.txt: no line ends with "foo", the first of swap'"'"'s 2; line 1 holds it with a CR at its end; edit it by its number' "$(run $'@@ mixedcr.txt swap\nfoo\nbar\n@@ with\nX')"
 printf 'a\nb\r\nc\n' > middlecr.txt
 check "a swap whose middle line misses by a CR says so" 'middlecr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ middlecr.txt swap\na\nb\nc\n@@ with\nX')"
+printf 'a\n\r\nc\n' > blankcr.txt
+check "a swap whose blank line misses by a CR says so" 'blankcr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ blankcr.txt swap\na\n\nc\n@@ with\nX')"
+printf 'a\nb\r\nc\nd\n' > gapcr.txt
+check "a swap whose last line above @@ ... misses by a CR says so" 'gapcr.txt: swap matches 1 of its 2 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ gapcr.txt swap\na\nb\n@@ ...\nd\n@@ with\nX')"
+printf 'a\nb  \nc\nd\n' > gapspace.txt
+check "a swap whose last line above @@ ... misses by trailing whitespace says so" 'gapspace.txt: swap matches 1 of its 2 lines from line 1, then line 2 has other trailing whitespace' "$(run $'@@ gapspace.txt swap\na\nb\n@@ ...\nd\n@@ with\nX')"
+printf 'a\nbee\nc\nd\n' > gapmore.txt
+check "a swap whose last line above @@ ... only starts its file line says so" 'gapmore.txt: swap matches 1 of its 2 lines from line 1, then line 2 is "bee" where it has "b"' "$(run $'@@ gapmore.txt swap\na\nb\n@@ ...\nd\n@@ with\nX')"
 printf 'foo\n' > spaced.txt
 check "a one-line swap quotes its trailing space" 'spaced.txt: no line holds "foo ", swap'"'"'s one line; line 1 holds it with other trailing whitespace' "$(run $'@@ spaced.txt swap\nfoo \n@@ with\nX')"
 printf 'a\nb\n' > noblank.txt

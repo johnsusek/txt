@@ -276,9 +276,9 @@ static bool checkSwap(const std::string& path, Edit& edit, std::string& error) {
   return error.empty();
 }
 
-// A plain find with no text is a listing of its place's files. Only empty lines come off its end, so text of spaces or tabs is still text.
+// A plain find with no text is a listing of its place's files. Blank lines come off its end, but a lone line of spaces or tabs is its text.
 static bool checkFind(Query& query, std::vector<std::string>& body, std::string& error) {
-  while (!body.empty() && body.back().empty()) {
+  while (!body.empty() && (body.back().empty() || (body.size() > 1 && blank(body.back())))) {
     body.pop_back();
   }
 

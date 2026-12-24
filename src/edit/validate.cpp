@@ -191,21 +191,22 @@ static void misfit(const std::string& path, const std::vector<std::string>& line
       return;
     }
 
+    // A CRLF line in a file of mixed line breaks keeps its \r, which no spec line can hold. This comes first, since the checks below read a \r as whitespace.
+    if (lines[number - 1].ends_with('\r') && lines[number - 1].substr(0, lines[number - 1].size() - 1) == want) {
+      errors.push_back(message + " ends in a CR; edit it by its number");
+      return;
+    }
+
     std::string line = unindented(lines[number - 1]);
     bool indentation = line == unindented(want);
 
-    if (matched + 1 == total) indentation = line.starts_with(unindented(want));
+    // A swap's last line may stop part way through a file line, but the last line above an @@ ... is all of its line.
+    if (matched + 1 == total && !gap) indentation = line.starts_with(unindented(want));
 
     if (blank(want)) indentation = blank(line);
 
     if (indentation) {
       errors.push_back(message + " has other indentation");
-      return;
-    }
-
-    // A CRLF line in a file of mixed line breaks keeps its \r, which no spec line can hold.
-    if (lines[number - 1].ends_with('\r') && lines[number - 1].substr(0, lines[number - 1].size() - 1) == want) {
-      errors.push_back(message + " ends in a CR; edit it by its number");
       return;
     }
 
