@@ -115,6 +115,14 @@ check "stale guard: status" 1 $?
 check "stale guard: message" 'sample.swift:5 expected "var x", found "var y = 0"; line 4 starts with it' "$report"
 check "stale guard: file untouched" "$(cat untouched.swift)" "$(cat sample.swift)"
 
+check "stale guard that no line near has: message" 'sample.swift:4 expected "nope", found "var x = 0"' "$(run $'@@ sample.swift 4 nope\nx')"
+check "stale blank guard: message" 'sample.swift:4 expected a blank line, found "var x = 0"' "$(run $'@@ sample.swift 3-4 struct ...\nx')"
+check "stale guard on an insertion: message" 'sample.swift:5 expected "var x", found "var y = 0"; line 4 starts with it' "$(run $'@@ sample.swift 5+ var x\n  var z = 0')"
+
+seq 501 > far.txt
+echo target >> far.txt
+check "stale guard 500 lines from the line that has it" 'far.txt:2 expected "target", found "2"; line 502 starts with it' "$(run '@@ far.txt 2 target')"
+
 fixture one.swift
 run > /dev/null <<'EOF'
 @@ one.swift 1 import
@@ -249,6 +257,7 @@ EOF
 )
 check "stale substitute: status" 1 $?
 check "stale substitute: message" 'sample.swift:5 lacks "x = 0", found "var y = 0"; line 4 has it' "$report"
+check "stale substitute that no line near has: message" 'sample.swift:5 lacks "nope", found "var y = 0"' "$(run $'@@ sample.swift 5~\nnope\nx')"
 
 report=$(run <<'EOF'
 @@ sample.swift 9~
@@ -1006,6 +1015,9 @@ check "range without guards, unread: message" "loose.txt:2 was not read" "$repor
 report=$(run $'@@ loose.txt 2+\nx')
 check "insertion without a guard, unread: message" "loose.txt:2 was not read" "$report"
 
+report=$(run $'@@ loose.txt 1 nope\nx\n@@ 3\ny')
+check "a stale guard and an unread line in one call: message" "$(printf '%s\n' 'loose.txt:1 expected "nope", found "a"' 'loose.txt:3 was not read')" "$report"
+
 report=$(as "" $'@@ loose.txt 2+\nx')
 check "insertion without a guard or a key: message" "loose.txt: 2+ needs your key, which a read or find prints" "$report"
 
@@ -1051,6 +1063,10 @@ fixture sample.swift
 report=$(run $'@@ sample.swift swap\n  var x = 0\n  var q = 0\n@@ with\nnone')
 check "swap of lines that part ways: status" 1 $?
 check "swap of lines that part ways: message" 'sample.swift: swap matches 1 of its 2 lines from line 4, then line 5 is "var y = 0" where it has "var q = 0"' "$report"
+check "swap of lines that part ways at the last line: message" 'sample.swift: swap matches 1 of its 2 lines from line 9, then line 10 is "}" where it has "end"' "$(run $'@@ sample.swift swap\n  print(Point())\nend\n@@ with\nX')"
+
+printf '%s\n' a b x a b y > ties.txt
+check "swap of lines that part ways in two places names the first" 'ties.txt: swap matches 2 of its 3 lines from line 1, then line 3 is "x" where it has "c"' "$(run $'@@ ties.txt swap\na\nb\nc\n@@ with\nX')"
 
 report=$(run $'@@ sample.swift swap\n    var x = 0\n@@ with\nnone')
 check "swap of lines with other indentation: message" 'sample.swift: no line holds "var x = 0", swap'"'"'s one line; line 4 holds it with other indentation' "$report"
@@ -1060,6 +1076,12 @@ check "swap whose first line has other indentation: message" 'sample.swift: no l
 
 report=$(run $'@@ sample.swift swap\n  var x = 0\n    var y = 0\n@@ with\nnone')
 check "swap whose second line has other indentation: message" "sample.swift: swap matches 1 of its 2 lines from line 4, then line 5 has other indentation" "$report"
+
+report=$(run $'@@ sample.swift swap\nstruct Point {\n    var x = 0\n  var y = 0\n@@ with\nnone')
+check "swap whose middle line has other indentation: message" "sample.swift: swap matches 1 of its 3 lines from line 3, then line 4 has other indentation" "$report"
+
+report=$(run $'@@ sample.swift swap\n  var x = 0\n    var y\n@@ with\nnone')
+check "swap whose last line stops inside a line with other indentation: message" "sample.swift: swap matches 1 of its 2 lines from line 4, then line 5 has other indentation" "$report"
 
 printf '%s\n' 'func c() {' '  let x = 1 ' '  return x' > trailing.swift
 report=$(run $'@@ trailing.swift swap\nfunc c() {\n  let x = 1\n  return x\n@@ with\nnone')
@@ -1136,6 +1158,14 @@ fixture sample.swift
 run $'@@ sample.swift swap\nimport Foundation\n' > /dev/null
 check "a final line break under a swap, a blank line below" "$(printf '%s\n' 'struct Point {')" "$(sed -n 1p sample.swift)"
 
+printf '%s\n' a 'b c' '' d > part.txt
+run $'@@ part.txt swap\na\nb\n' > /dev/null
+check "a final line break under a swap that stops inside a line takes no blank line" "$(printf '%s\n' ' c' '' 'd')" "$(cat part.txt)"
+
+{ seq 1 43; echo; seq 44 50; } > deep.txt
+run $'@@ deep.txt swap\n43\n' > /dev/null
+check "a final line break under a swap far down a file takes the blank line below" "$(printf '%s\n' 42 44 45)" "$(sed -n 42,44p deep.txt)"
+
 report=$(run $'@@ sample.swift swap\nstruct Nowhere {\n')
 check "a final line break under a swap that fits nowhere: message" 'sample.swift: no line holds "struct Nowhere {", swap'"'"'s one line' "$report"
 
@@ -1155,6 +1185,8 @@ report=$(run $'@@ sample.swift 8-9\nx')
 check "unguarded edit below moved lines: status" 1 $?
 check "unguarded edit below moved lines: message" "sample.swift:8 needs guards or a new read: its number has not been shown since lines moved" "$report"
 check "unguarded edit below moved lines: file untouched" "$before" "$(cat sample.swift)"
+check "unguarded insertion below moved lines: message" "sample.swift:8 needs guards or a new read: its number has not been shown since lines moved" "$(run $'@@ sample.swift 8+\nx')"
+check "unguarded insertion below moved lines, with another refusal: message" "$(printf '%s\n' 'sample.swift:1 expected "nope", found "import Foundation"' 'sample.swift:8 needs guards or a new read: its number has not been shown since lines moved')" "$(run $'@@ sample.swift 1 nope\nx\n@@ 8+\ny')"
 
 run $'@@ sample.swift 6-7 var x ... var y\n  var p = 0' > /dev/null
 check "guarded edit below moved lines" "$(printf '%s\n' 'struct Point {' '  var p = 0' '}')" "$(sed -n 5,7p sample.swift)"
@@ -1229,6 +1261,19 @@ check "a cut line a swap starts in stays unread" "before.txt:1 was not read" "$(
 printf '%s\n' 'a' "b$long" > after.txt
 run $'@@ after.txt swap\na\nb\n@@ with\nA\nc' > /dev/null
 check "a cut line a swap ends in stays unread" "after.txt:2 was not read" "$(run $'@@ after.txt 2 c\nz')"
+
+printf '%s\n' "$long end" > kept.txt
+run $'@@ kept.txt swap\nend\n@@ with\nEND' > /dev/null
+check "a cut line a swap kept the start of stays unread" "kept.txt:1 was not read" "$(run $'@@ kept.txt 1 x\ny')"
+
+printf '%s\n' "start $long" > kept.txt
+run $'@@ kept.txt swap\nstart\n@@ with\nbegin' > /dev/null
+check "a cut line a swap kept the end of stays unread" "kept.txt:1 was not read" "$(run $'@@ kept.txt 1 begin\ny')"
+
+printf '%s\n' a b c > kept.txt
+run "$(printf '@@ kept.txt swap\na\nb\n@@ with\nA%s\nB%s' "$long" "$long")" > /dev/null
+run $'@@ kept.txt 1-2 A ... B\none\ntwo' > /dev/null
+check "cut lines a swap wrote count as read" "$(printf '%s\n' one two c)" "$(cat kept.txt)"
 
 mkdir -p seams
 for number in $(seq -w 1 70); do printf '%s\n' 'a' 'b' > "seams/$number.txt"; done
@@ -1319,6 +1364,10 @@ check "a gap with no with removes a function" "$(printf '%s\n' '' 'func b() {' '
 gapFile
 report=$(run $'@@ gap.swift swap\n  one\n@@ ...\n  two\n@@ with\n  both')
 check "a gap between lines that touch" "gap.swift: @@ ... took no lines" "$(sed -n 2p <<< "$report")"
+
+gapFile
+report=$(run $'@@ gap.swift swap\n  one\n@@ ...\n}\n@@ with\nX')
+check "a gap that takes one line" "$(printf '%s\n' 'gap.swift: -2 from 5' 'gap.swift: @@ ... took line 3' $'1\tfunc a() {' $'2\tX' $'3\t' $'4\tfunc b() {')" "$report"
 
 gapFile
 check "lines above a gap there twice" "gap.swift: the lines above swap's @@ ... are there 2 times, first at lines 4 and 8; give more of them" "$(run $'@@ gap.swift swap\n}\n@@ ...\nfunc b() {')"
@@ -1605,6 +1654,13 @@ check "% :~ that fits no line stops after ten: status" 1 $?
 check "% :~ that fits no line stops after ten: lines" 12 "$(wc -l <<< "$report" | tr -d ' ')"
 check "% :~ that fits no line stops after ten: message" "%: :~ fits none of those 10 lines, and its other lines were not checked" "$(tail -1 <<< "$report")"
 
+mkdir -p gone
+for number in $(seq -w 1 11); do printf 'a\n' > "gone/$number.txt"; done
+run '@@ find gone' > /dev/null
+rm gone/0*.txt gone/10.txt
+report=$(run $'@@ % $+\nz')
+check "% \$+ refused in ten files names no :~" "gone/10.txt: cannot read" "$(tail -1 <<< "$report")"
+
 printf '%s\n' '# Title' '````' '```' '# not a heading' '```' '````' '   ## Indented' '## Real' > fences.md
 report=$(run '@@ read fences.md outline')
 check "a Markdown outline with a fence inside a longer one" "$(printf '%s\n' $'1\t# Title' $'7\t   ## Indented' $'8\t## Real' '8 lines')" "$report"
@@ -1728,6 +1784,7 @@ printf 'foo\r\nbar\nbaz\n' > mixedcr.txt
 check "a swap whose first line misses by a CR says so" 'mixedcr.txt: no line ends with "foo", the first of swap'"'"'s 2; line 1 holds it with a CR at its end; edit it by its number' "$(run $'@@ mixedcr.txt swap\nfoo\nbar\n@@ with\nX')"
 printf 'a\nb\r\nc\n' > middlecr.txt
 check "a swap whose middle line misses by a CR says so" 'middlecr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ middlecr.txt swap\na\nb\nc\n@@ with\nX')"
+check "a swap whose middle line misses a CRLF line by more than its CR" 'middlecr.txt: swap matches 1 of its 3 lines from line 1, then line 2 is "b" where it has "q"' "$(run $'@@ middlecr.txt swap\na\nq\nc\n@@ with\nX')"
 printf 'a\n\r\nc\n' > blankcr.txt
 check "a swap whose blank line misses by a CR says so" 'blankcr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number' "$(run $'@@ blankcr.txt swap\na\n\nc\n@@ with\nX')"
 printf 'a\nb\r\nc\nd\n' > gapcr.txt
@@ -1738,6 +1795,7 @@ printf 'a\nbee\nc\nd\n' > gapmore.txt
 check "a swap whose last line above @@ ... only starts its file line says so" 'gapmore.txt: swap matches 1 of its 2 lines from line 1, then line 2 is "bee" where it has "b"' "$(run $'@@ gapmore.txt swap\na\nb\n@@ ...\nd\n@@ with\nX')"
 printf 'foo\n' > spaced.txt
 check "a one-line swap quotes its trailing space" 'spaced.txt: no line holds "foo ", swap'"'"'s one line; line 1 holds it with other trailing whitespace' "$(run $'@@ spaced.txt swap\nfoo \n@@ with\nX')"
+check "a one-line swap with spaces on both sides" 'spaced.txt: no line holds "foo ", swap'"'"'s one line; line 1 holds it with other whitespace around it' "$(run $'@@ spaced.txt swap\n foo \n@@ with\nX')"
 printf 'a\nb\n' > noblank.txt
 check "a swap whose first line is empty, where no line is" 'noblank.txt: no line is empty, the first of swap'"'"'s 2' "$(run $'@@ noblank.txt swap\n\na\n@@ with\nX')"
 printf 'a\n\nb\n' > blanks.txt
