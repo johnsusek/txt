@@ -1,71 +1,170 @@
 #include "query/query.hpp"
+#include "text/utf8.hpp"
 
 #include <algorithm>
 #include <filesystem>
-#include <regex>
+#include <stdexcept>
 
 namespace fs = std::filesystem;
 
-// Turns a glob into a regex over a whole path: ** crosses folders, * and ? stay inside one, {a,b} picks one.
-static std::string globRegex(const std::string& glob) {
-  std::string result;
-  bool braced = false;
+// One piece of a glob: text to match as written, * and ? inside one folder, **/ for any number of whole folders, ** for anything, or a set.
+struct Piece {
+  enum class Kind { text, star, one, folders, anything, set } kind;
+  std::string text;
+  std::vector<std::pair<char32_t, char32_t>> ranges;
+  bool negated = false;
+};
+
+using Glob = std::vector<Piece>;
+
+// Where the set that opens at index closes, or npos when nothing does. A ] right after [ or [! is one of its members.
+static size_t setEnd(std::string_view glob, size_t index) {
+  index++;
+
+  if (index < glob.size() && (glob[index] == '!' || glob[index] == '^')) index++;
+
+  if (index < glob.size() && glob[index] == ']') index++;
+
+  return glob.find(']', index);
+}
+
+// Expands {a,b} into one glob per choice, braces inside braces too, skipping sets. A brace left open is a bad pattern.
+static void expandBraces(const std::string& glob, std::vector<std::string>& globs) {
+  size_t open = std::string::npos;
+  size_t depth = 0;
+  std::vector<size_t> commas;
 
   for (size_t index = 0; index < glob.size(); index++) {
     char character = glob[index];
+    size_t close = character == '[' ? setEnd(glob, index) : std::string::npos;
+
+    if (close != std::string::npos) {
+      index = close;
+    } else if (character == '{' && depth++ == 0) {
+      open = index;
+    } else if (character == ',' && depth == 1) {
+      commas.push_back(index);
+    } else if (character == '}' && depth > 0 && --depth == 0) {
+      commas.push_back(index);
+      size_t from = open + 1;
+
+      for (size_t comma : commas) {
+        expandBraces(glob.substr(0, open) + glob.substr(from, comma - from) + glob.substr(index + 1), globs);
+        from = comma + 1;
+      }
+
+      return;
+    }
+  }
+
+  if (depth > 0) throw std::invalid_argument("brace left open");
+
+  // Brace choices multiply, so a pattern that names this many paths is no glob anyone meant.
+  if (globs.size() >= 4096) throw std::invalid_argument("too many choices");
+
+  globs.push_back(glob);
+}
+
+// Splits a glob without braces into its pieces. A [ that nothing closes is text, and a set that runs backwards, as [z-a] does, is a bad pattern.
+static Glob pieces(const std::string& glob) {
+  Glob result;
+
+  auto text = [&](std::string_view part) {
+    if (result.empty() || result.back().kind != Piece::Kind::text) result.push_back({.kind = Piece::Kind::text});
+
+    result.back().text += part;
+  };
+
+  for (size_t index = 0; index < glob.size(); index++) {
+    char character = glob[index];
+    size_t close = character == '[' ? setEnd(glob, index) : std::string::npos;
 
     if (glob.compare(index, 3, "**/") == 0) {
-      result += "(?:.*/)?";
+      result.push_back({.kind = Piece::Kind::folders});
       index += 2;
     } else if (glob.compare(index, 2, "**") == 0) {
-      result += ".*";
+      result.push_back({.kind = Piece::Kind::anything});
       index++;
     } else if (character == '*') {
-      result += "[^/]*";
+      result.push_back({.kind = Piece::Kind::star});
     } else if (character == '?') {
-      result += "[^/]";
-    } else if (character == '[') {
-      size_t close = glob.find(']', index + 2);
+      result.push_back({.kind = Piece::Kind::one});
+    } else if (close != std::string::npos) {
+      Piece set{.kind = Piece::Kind::set};
+      size_t position = index + 1;
+      set.negated = glob[position] == '!' || glob[position] == '^';
+      position += set.negated ? 1 : 0;
 
-      if (close == std::string::npos) {
-        result += "\\[";
-        continue;
+      while (position < close) {
+        char32_t low = nextPoint(glob, position);
+        char32_t high = low;
+
+        if (glob[position] == '-' && position + 1 < close) {
+          position++;
+          high = nextPoint(glob, position);
+        }
+
+        if (low > high) throw std::invalid_argument("set runs backwards");
+
+        set.ranges.push_back({low, high});
       }
 
-      std::string set = glob.substr(index + 1, close - index - 1);
-
-      if (set[0] == '!') set[0] = '^';
-
-      // Older libc++ takes a backwards range like z-a as a set that matches nothing, so it is refused here on every version.
-      for (size_t position = 1; position + 1 < set.size(); position++) {
-        if (set[position] == '-' && set[position - 1] > set[position + 1]) throw std::regex_error(std::regex_constants::error_range);
-      }
-
-      result += "[" + set + "]";
+      result.push_back(set);
       index = close;
-    } else if (character == '{' && !braced) {
-      braced = true;
-      result += "(?:";
-    } else if (character == '}' && braced) {
-      braced = false;
-      result += ")";
-    } else if (character == ',' && braced) {
-      result += "|";
     } else {
-      if (std::string("\\^$.|+()[]{}").find(character) != std::string::npos) result += '\\';
-
-      result += character;
+      text(std::string_view(glob).substr(index, 1));
     }
   }
 
   return result;
 }
 
+// Whether the path from byte at on fits the glob from piece index on. No piece but ** takes a /, and a negated set takes none either.
+static bool fits(const Glob& glob, size_t index, std::string_view path, size_t at) {
+  if (index == glob.size()) return at == path.size();
+
+  const Piece& piece = glob[index];
+
+  if (piece.kind == Piece::Kind::text) return path.compare(at, piece.text.size(), piece.text) == 0 && fits(glob, index + 1, path, at + piece.text.size());
+
+  if (piece.kind == Piece::Kind::folders) {
+    for (size_t from = at;; from++) {
+      if (fits(glob, index + 1, path, from)) return true;
+
+      from = path.find('/', from);
+
+      if (from == std::string_view::npos) return false;
+    }
+  }
+
+  if (piece.kind == Piece::Kind::anything || piece.kind == Piece::Kind::star) {
+    for (size_t from = at;;) {
+      if (fits(glob, index + 1, path, from)) return true;
+
+      if (from == path.size() || (piece.kind == Piece::Kind::star && path[from] == '/')) return false;
+
+      nextPoint(path, from);
+    }
+  }
+
+  if (at == path.size() || path[at] == '/') return false;
+
+  char32_t point = nextPoint(path, at);
+
+  if (piece.kind == Piece::Kind::set) {
+    bool member = std::any_of(piece.ranges.begin(), piece.ranges.end(), [&](const std::pair<char32_t, char32_t>& range) { return point >= range.first && point <= range.second; });
+
+    if (member == piece.negated) return false;
+  }
+
+  return fits(glob, index + 1, path, at);
+}
+
 // Walks a folder for files, skipping hidden folders, node_modules and links to folders below it. A depth of 0 has no limit.
 // A folder this process may not open, or one deleted since it was listed, is passed over; any other that cannot be listed fails the walk,
 // so a find never gives part of a tree as all of it.
 // resolved is the folder's own path with links followed. A file's resolved path is built from it, so only a link needs a lookup.
-static bool walk(const std::string& folder, const fs::path& resolved, size_t depth, bool trimDot, const std::regex* pattern, std::vector<PlaceFile>& files, std::string& error) {
+static bool walk(const std::string& folder, const fs::path& resolved, size_t depth, bool trimDot, const std::vector<Glob>* globs, std::vector<PlaceFile>& files, std::string& error) {
   std::error_code failure;
   fs::directory_iterator iterator(folder, failure);
 
@@ -80,7 +179,7 @@ static bool walk(const std::string& folder, const fs::path& resolved, size_t dep
     if (entry.is_directory(broken)) {
       bool skipped = name[0] == '.' || name == "node_modules" || depth == 1 || entry.is_symlink(broken);
 
-      if (!skipped && !walk(path, resolved / name, depth > 0 ? depth - 1 : 0, trimDot, pattern, files, error)) return false;
+      if (!skipped && !walk(path, resolved / name, depth > 0 ? depth - 1 : 0, trimDot, globs, files, error)) return false;
 
       continue;
     }
@@ -89,7 +188,7 @@ static bool walk(const std::string& folder, const fs::path& resolved, size_t dep
 
     if (trimDot && path.rfind("./", 0) == 0) path = path.substr(2);
 
-    if (pattern && !std::regex_match(path, *pattern)) continue;
+    if (globs && std::none_of(globs->begin(), globs->end(), [&](const Glob& glob) { return fits(glob, 0, path, 0); })) continue;
 
     files.push_back({path, entry.is_symlink(broken) ? fs::canonical(entry.path(), broken).string() : (resolved / name).string()});
   }
@@ -111,7 +210,14 @@ bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::s
     return true;
   }
 
-  size_t glob = place.find_first_of("*?[{");
+  // The walk builds paths with one / between folders, so the pattern's runs of them become one too.
+  std::string pattern;
+
+  for (char character : place) {
+    if (character != '/' || !pattern.ends_with('/')) pattern += character;
+  }
+
+  size_t glob = pattern.find_first_of("*?[{");
 
   if (glob == std::string::npos) {
     error = place + ": no such file or folder";
@@ -119,22 +225,27 @@ bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::s
   }
 
   // The folders before the first glob character are walked from; the rest of the pattern sets how deep.
-  size_t cut = place.rfind('/', glob);
-  std::string base = cut == std::string::npos ? "." : place.substr(0, std::max<size_t>(cut, 1));
-  std::string rest = cut == std::string::npos ? place : place.substr(cut + 1);
+  size_t cut = pattern.rfind('/', glob);
+  std::string base = cut == std::string::npos ? "." : pattern.substr(0, std::max<size_t>(cut, 1));
+  std::string rest = cut == std::string::npos ? pattern : pattern.substr(cut + 1);
   size_t depth = rest.find("**") != std::string::npos ? 0 : std::count(rest.begin(), rest.end(), '/') + 1;
-  size_t before = files.size();
+  std::vector<std::string> expanded;
+  std::vector<Glob> globs;
 
-  // A brace left open or a set like [z-a] makes a regex that will not compile, and a match can run out of steps.
   try {
-    std::regex pattern(globRegex(place));
+    expandBraces(pattern, expanded);
 
-    if (!walk(base, fs::canonical(base, failure), depth, cut == std::string::npos, &pattern, files, error)) return false;
-  } catch (const std::regex_error&) {
-    files.resize(before);
+    for (const std::string& choice : expanded) {
+      globs.push_back(pieces(choice));
+    }
+  } catch (const std::invalid_argument&) {
     error = place + ": bad pattern";
     return false;
   }
+
+  size_t before = files.size();
+
+  if (!walk(base, fs::canonical(base, failure), depth, cut == std::string::npos, &globs, files, error)) return false;
 
   if (files.size() == before) error = place + " matches no file";
 

@@ -4,7 +4,7 @@ sources := $(wildcard src/*/*.cpp) $(wildcard src/platform/$(os)/*.cpp)
 vendored := $(wildcard vendor/quickjs/*.c)
 objects := $(sources:src/%.cpp=$(out)/%.o) $(vendored:vendor/%.c=$(out)/vendor/%.o)
 
-# libc++ on every platform, since its std::regex gives up on runaway patterns where libstdc++ runs forever.
+# libc++ on every platform, which the static Linux build links with libc++abi.
 stdlib := -stdlib=libc++
 
 $(out)/txt: $(objects)

@@ -731,6 +731,25 @@ report=$(run $'@@ find tree/[z-a]*\nold')
 check "find with a set that runs backwards: status" 1 $?
 check "find with a set that runs backwards: message" "tree/[z-a]*: bad pattern" "$report"
 
+# A listing of a glob, as names only.
+listed() {
+  run "@@ find $1" | sed -n 's/^== \(.*\) (.*/\1/p'
+}
+
+mkdir -p globs/g globs/src
+for name in ']x' 'ax' 'bx' 'a}' '{b}' a b c é ab; do printf 'x\n' > "globs/$name.txt"; done
+for name in a bc bd be; do printf 'x\n' > "globs/g/$name"; done
+printf 'x\n' > globs/src/a.rs
+check "glob: a ] first in a set is one of its members" 'globs/]x.txt' "$(listed 'globs/[]]x.txt')"
+check "glob: a ] first in a negated set is one of its members" "$(printf '%s\n' globs/ax.txt globs/bx.txt)" "$(listed 'globs/[!]]x.txt')"
+check "glob: a range from a ] first in a set" "$(printf '%s\n' 'globs/]x.txt' globs/ax.txt)" "$(listed 'globs/[]-a]x.txt')"
+check "glob: braces inside braces" "$(printf '%s\n' globs/a.txt globs/b.txt globs/c.txt)" "$(listed 'globs/{a,{b,c}}.txt')"
+check "glob: braces inside a choice" "$(printf '%s\n' globs/g/a globs/g/bc globs/g/bd)" "$(listed 'globs/g/{a,b{c,d}}')"
+check "glob: a negated set takes no /" 'globs/**/src[!x]a.rs matches no file' "$(run '@@ find globs/**/src[!x]a.rs')"
+check "glob: two slashes in a row are one" 'globs/src/a.rs' "$(listed 'globs/src//*.rs')"
+check "glob: ? takes one character of two bytes" "$(printf '%s\n' globs/a.txt globs/b.txt globs/c.txt globs/é.txt)" "$(listed 'globs/?.txt')"
+check "glob: a set holds a character of two bytes" 'globs/é.txt' "$(listed 'globs/[é].txt')"
+
 report=$(run $'@@ find nothing/*.swift\nold')
 check "find in a place with no files: status" 1 $?
 check "find in a place with no files: message" "nothing/*.swift matches no file" "$report"
