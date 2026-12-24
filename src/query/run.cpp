@@ -188,6 +188,7 @@ struct Matched {
   Document document;
   Found hits;
   std::string failure;
+  bool binary = false;
 };
 
 static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::vector<Found>& found) {
@@ -199,6 +200,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   size_t printed = 0;
   size_t unprinted = 0;
   size_t unprintedFiles = 0;
+  size_t binaries = 0;
   std::atomic<bool> spent = false;
 
   if (!expandPlace(query.place, files, error)) {
@@ -214,7 +216,11 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
     Matched& slot = slots[index];
     Document& document = slot.document;
 
-    if (!loadText(files[index].name, files[index].resolved, document) || document.binary) return 0;
+    if (!loadText(files[index].name, files[index].resolved, document)) return 0;
+
+    slot.binary = document.binary;
+
+    if (slot.binary) return 0;
 
     slot.hits = {files[index].name, {}, {}, document.path};
 
@@ -246,6 +252,8 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
       output << file << ": find regex failed: " << slot.failure << "\n";
       return false;
     }
+
+    binaries += slot.binary ? 1 : 0;
 
     if (hits.lines.empty()) return true;
 
@@ -299,6 +307,8 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   if (found.empty() && succeeded) output << "no line holds \"" << query.text << "\"\n";
 
   if (unprinted > 0) output << "... " << unprinted << " more lines in " << unprintedFiles << (unprintedFiles == 1 ? " file\n" : " files\n");
+
+  if (binaries > 0) output << binaries << (binaries == 1 ? " binary file skipped\n" : " binary files skipped\n");
 
   return succeeded;
 }

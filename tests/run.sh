@@ -1604,6 +1604,19 @@ check "a guard on line 1 and 0+ go after the byte order mark" "efbbbf746f700a696
 printf '\xef\xbb\xbf# Title\n\ntext\n## Part\n' > bom.md
 check "a Markdown outline takes a heading on line 1 after a byte order mark" "$(printf '%s\n' $'1\t# Title' $'4\t## Part' '4 lines')" "$(run '@@ read bom.md outline')"
 
+mkdir -p spaces
+printf '%s\n' 'a  b' 'c' > spaces/one.txt
+printf '%s\n' 'd' > spaces/two.txt
+check "a find of text made of spaces is no listing" "$(printf '%s\n' '== spaces/one.txt' $'1\ta  b')" "$(run $'@@ find spaces\n  ')"
+check "find +N with text made of spaces" "$(printf '%s\n' '== spaces/one.txt' $'1\ta  b' $'2\tc')" "$(run $'@@ find spaces/one.txt +1\n ')"
+run $'@@ find spaces\n  \n@@ % *~\n  \n_' > /dev/null
+check "a find and swap of text made of spaces" "$(printf '%s\n' a_b c d)" "$(cat spaces/one.txt spaces/two.txt)"
+
+mkdir -p mixed
+printf 'abc\x00def\nabc\n' > mixed/data.bin
+printf 'xyz\n' > mixed/text.txt
+check "a find says how many binary files it skipped" "$(printf '%s\n' 'no line holds "abc"' '1 binary file skipped')" "$(run $'@@ find mixed\nabc')"
+
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
 send '{"jsonrpc":"2.0","id":"probe","method":"server/discover","params":{'"$version"'}}'
