@@ -30,6 +30,10 @@ A fresh agent ran twice, 12 tasks holding 39 text replacements, pulled from real
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463; mcp-text-editor 5.43 s and 530."></picture>
 
+### Accuracy
+
+Working robustly with text files comes with many edge cases. Our test suite has 440+ checks, with cases gathered from many other open source projects. They cover read-only and immutable files, ACLs, extended attributes, hard links, byte order marks, CRLF line endings, malformed JSON-RPC, strange regexes, and countless other edge cases. Measured with clang's source-based coverage: **96.3% of lines, 99.3% of functions and 86.9% of branches** are tested.
+
 ## Tools `txt` replaces
 
 | Tool | Header |
@@ -91,9 +95,7 @@ See [USAGE.md](USAGE.md) for the spec format, with examples of each header and w
 ```bash
 make test
 ```
-### Coverage
 
-The test suite has 440+ checks. They cover read-only and immutable files, ACLs, extended attributes, hard links, byte order marks, CRLF line endings, malformed JSON-RPC, strange regexes, and countless other edge cases gathered from other projects. Measured with clang's source-based coverage: **96.3% of lines, 99.3% of functions and 86.9% of branches** are tested.
 ## License
 
 [MIT](LICENSE)

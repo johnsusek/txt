@@ -13,7 +13,7 @@ using nlohmann::json;
 static const std::string modern = "2026-07-28";
 static const std::vector<std::string> legacy = {"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"};
 static const std::string versionField = "io.modelcontextprotocol/protocolVersion";
-static const json serverInfo = {{"name", "txt"}, {"version", "0.1.0"}};
+static const json serverInfo = {{"name", "txt"}, {"version", "0.2.0"}};
 static const json capabilities = {{"tools", json::object()}};
 
 static const json tool = {
