@@ -307,6 +307,8 @@ check "discover sends instructions" "true" "$(jq -r '.result.instructions | star
 
 send '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{'"$version"'}}'
 check "tools/list from a request that names its version" '["tool",["spec"],"complete",3600000,"public"]' "$(jq -c '[.result.tools[0].name, .result.tools[0].inputSchema.required, .result.resultType, .result.ttlMs, .result.cacheScope]' <<< "$reply")"
+# Claude Code cuts a description past 4096 characters when the tool loads without a tool search.
+check "the description fits what a client shows whole" "true" "$(jq -r '.result.tools[0].description | length <= 4096' <<< "$reply")"
 
 send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt"],"key":"'"$key"'"},'"$version"'}}'
 check "tools/call from a request that names its version" '["1\tseed",false,"complete"]' "$(jq -c '[.result.content[0].text, .result.isError, .result.resultType]' <<< "$reply")"

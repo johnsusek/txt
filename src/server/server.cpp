@@ -24,7 +24,7 @@ static const json tool = {
     {"type", "object"},
     {"properties", {
       {"spec", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Blocks, each an @@ header with the lines it takes under it, and no line break after its last line. A swap's @@ with goes in the swap's block."}}},
-      {"key", {{"type", "string"}, {"description", "The key an earlier read or find printed."}}}
+      {"key", {{"type", "string"}, {"description", "The key an earlier read or find printed. Pass it on every later call, and never hand it to another agent, which gets its own."}}}
     }},
     {"required", json::array({"spec"})}
   }},
