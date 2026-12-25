@@ -5,4 +5,4 @@ one
 @@ read hold.txt
 @@ again
 -- error --
-block 1 line 2: again goes first in its spec
+spec line 2: again goes first in its spec

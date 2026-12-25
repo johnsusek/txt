@@ -7,4 +7,4 @@ b
 a
 b
 -- error --
-block 1 line 1: find takes its text on the one line after it
+spec line 1: find takes its text on the one line after it

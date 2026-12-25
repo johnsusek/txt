@@ -5,4 +5,4 @@ c
 @@ read unread.txt
 stray
 -- error --
-block 1 line 1: text after a header that takes none
+spec line 1: text after a header that takes none

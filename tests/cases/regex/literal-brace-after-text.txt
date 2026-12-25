@@ -5,4 +5,4 @@ a
 @@ find/ edge.txt
 if (x) {
 -- error --
-block 1 line 1: find has a bad regex: invalid repetition count; with the u flag a literal {, } or ] is written \{, \} or \]
+spec line 1: find has a bad regex: invalid repetition count; with the u flag a literal {, } or ] is written \{, \} or \]

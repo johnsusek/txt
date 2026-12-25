@@ -42,13 +42,11 @@ send() {
   IFS= read -r reply <&4
 }
 
-# Runs a spec, its blocks the arguments after the key or else standard input as one block, under a key or with an empty one, and prints what the tool said.
+# Runs a spec, the argument after the key or else standard input, under a key or with an empty one, and prints what the tool said.
 # Fails if the tool marked its result as an error.
 as() {
-  local key="$1"
-  shift
-  [ $# -gt 0 ] || set -- "$(cat)"
-  send "$(jq -cn --arg key "$key" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: ({spec: $ARGS.positional} + if $key == "" then {} else {key: $key} end)}}' --args "$@")"
+  local key="$1" spec="${2-$(cat)}"
+  send "$(jq -cn --arg key "$key" --arg spec "$spec" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: ({spec: $spec} + if $key == "" then {} else {key: $key} end)}}')"
   jq -r '.result.content[0].text' <<< "$reply"
   [ "$(jq '.result.isError' <<< "$reply")" == "false" ]
 }
@@ -277,7 +275,7 @@ for number in $(seq 1 120); do
   printf 'alpha\n' > "wide/$number/file.txt"
 done
 
-call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: {spec: [$spec]}}}')
+call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: {spec: $spec}}}')
 check "an edit in more folders than the soft limit on open files" false "$( (ulimit -S -n 64; "$tool" <<< "$call") | jq '.result.isError')"
 check "an edit in more folders than the soft limit on open files: file" "omega" "$(cat wide/120/file.txt)"
 
@@ -288,16 +286,11 @@ run $'@@ crlfspec.txt 1 a\r\nA\r\n@@ lfspec.txt 1 a\r\nA\r\n@@ swap\r\nb\r\n@@ w
 check "a spec with CRLF line breaks writes none of its CRs to a CRLF file" "410d0a620d0a" "$(xxd -p crlfspec.txt)"
 check "a spec with CRLF line breaks writes none of its CRs to an LF file, and its swaps match" "410a420a" "$(xxd -p lfspec.txt)"
 
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ write escapes.txt\n😀\t\"\\ é"]}}}'
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ write escapes.txt\n😀\t\"\\ é"}}}'
 check "JSON escapes in a spec reach the file as their characters" "$(printf '\xf0\x9f\x98\x80\t"\\ \xc3\xa9')" "$(cat escapes.txt)"
 
-spec_refused='["spec has to be a list of strings, and key a string if there is one",true]'
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ read seed.txt"}}}'
-check "a spec that is no list" "$spec_refused" "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt",1]}}}'
-check "a block that is no string" "$spec_refused" "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":[]}}}'
-check "a spec with no blocks" "nothing to do" "$(jq -r '.result.content[0].text' <<< "$reply")"
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt"]}}}'
+check "a spec that is no string" '["spec has to be a string, and so does key if there is one",true]' "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
 
 version='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
 
@@ -310,7 +303,7 @@ check "tools/list from a request that names its version" '["tool",["spec"],"comp
 # Claude Code cuts a description past 4096 characters when the tool loads without a tool search.
 check "the description fits what a client shows whole" "true" "$(jq -r '.result.tools[0].description | length <= 4096' <<< "$reply")"
 
-send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt"],"key":"'"$key"'"},'"$version"'}}'
+send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ read seed.txt","key":"'"$key"'"},'"$version"'}}'
 check "tools/call from a request that names its version" '["1\tseed",false,"complete"]' "$(jq -c '[.result.content[0].text, .result.isError, .result.resultType]' <<< "$reply")"
 
 send '{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}}'

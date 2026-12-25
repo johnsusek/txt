@@ -7,7 +7,6 @@
 #   dir PATH          make a folder
 #   sh                run the lines below in bash -e in the case's folder
 #   call [as NAME]    call the tool with the lines below as its spec, under the case's key, a second key named NAME, or none
-#   block             one more spec block for the call above
 #   reply / error     the call's whole text, and whether it failed
 #   want PATH [hex]   PATH holds exactly the lines below, or the bytes of the hex below
 #   gone PATH         nothing is at PATH
@@ -21,11 +20,9 @@ send() {
   IFS= read -r reply <&4
 }
 
-# Calls the tool with the spec blocks after the key, an empty key sending none, and leaves its text in $text and whether it failed in $failed.
+# Calls the tool with the spec after the key, an empty key sending none, and leaves its text in $text and whether it failed in $failed.
 call() {
-  local key="$1"
-  shift
-  send "$(jq -cn --arg key "$key" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: ({spec: $ARGS.positional} + if $key == "" then {} else {key: $key} end)}}' --args "$@")"
+  send "$(jq -cn --arg key "$1" --arg spec "$2" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: ({spec: $spec} + if $key == "" then {} else {key: $key} end)}}')"
   text=$(jq -j '.result.content[0].text // .error.message' <<< "$reply"; printf x)
   text=${text%x}
   failed=$(jq -r 'if .result then .result.isError else true end' <<< "$reply")
@@ -83,7 +80,7 @@ run_case() {
   done < "$file"
 
   out="${bodies[0]}"
-  local index=1 head kind rest body value blocks
+  local index=1 head kind rest body value
 
   while [ "$index" -le "$count" ]; do
     head="${heads[index]}"
@@ -119,15 +116,7 @@ run_case() {
         out+="$body"
         local who="${rest#as }"
         key_for "${who:-main}"
-        blocks=("$value")
-
-        while [ $((index + 1)) -le "$count" ] && [ "${heads[index + 1]}" == block ]; do
-          index=$((index + 1))
-          out+="-- block --"$'\n'"${bodies[index]}"
-          blocks+=("${bodies[index]%$'\n'}")
-        done
-
-        call "$key" "${blocks[@]}"
+        call "$key" "$value"
         [[ $text == "key "* ]] && text="key KEY"$'\n'"${text#*$'\n'}"
         text="${text//"$files"/.}"
         expected="reply"

@@ -60,19 +60,19 @@ if not os.path.isdir(streams):
 
 
 def txt_calls(path):
-  """Each txt call of one recorded run, in order, as its blocks and whether its result was marked as an error."""
+  """Each txt call of one recorded run, in order, as its spec and whether its result was marked as an error."""
   events = [json.loads(line) for line in open(path) if line.startswith("{")]
   errors = {block["tool_use_id"]: block.get("is_error", False) for event in events if event.get("type") == "user" and isinstance(event["message"].get("content"), list) for block in event["message"]["content"] if block.get("type") == "tool_result"}
   uses = [block for event in events if event.get("type") == "assistant" for block in event["message"]["content"] if block.get("type") == "tool_use"]
-  return [(use["input"].get("spec", []), errors.get(use["id"], False)) for use in uses]
+  return [(str(use["input"].get("spec", "")), errors.get(use["id"], False)) for use in uses]
 
 
-def lookup(blocks):
-  verbs = [line[3:].split(" ")[0] for block in blocks for line in block.split("\n") if line.startswith("@@ ")]
+def lookup(spec):
+  verbs = [line[3:].split(" ")[0] for line in spec.split("\n") if line.startswith("@@ ")]
   return all(verb in ("read", "find", "find/") for verb in verbs)
 
 
-columns = ["Runs", "One call", "Lookups before the first edit", "Refused edit calls", "Characters after a refusal", "Lookups after the last edit", "@@ again calls", "Swaps with @@ ...", "Calls with a block ending in a line break (wrong runs)"]
+columns = ["Runs", "One call", "Lookups before the first edit", "Refused edit calls", "Characters after a refusal", "Lookups after the last edit", "@@ again calls", "Swaps with @@ ...", "Specs ending in a line break (wrong runs)"]
 correct = {(result["task"], result["repeat"]): result["correct"] for result in results if result["arm"] == "txt"}
 rows = {}
 
@@ -81,16 +81,16 @@ for task in sorted(os.listdir(streams)):
 
   for name in os.listdir(os.path.join(streams, task)):
     calls = txt_calls(os.path.join(streams, task, name))
-    edits = [index for index, (blocks, _) in enumerate(calls) if not lookup(blocks)]
-    broken = [blocks for index, (blocks, _) in enumerate(calls) if index in edits and any(block.endswith("\n") for block in blocks)]
+    edits = [index for index, (spec, _) in enumerate(calls) if not lookup(spec)]
+    broken = [spec for index, (spec, _) in enumerate(calls) if index in edits and spec.endswith("\n")]
     row[0] += 1
     row[1] += len(calls) == 1
     row[2] += edits[0] if edits else len(calls)
     row[3] += sum(calls[index][1] for index in edits)
-    row[4] += sum(len("\n".join(calls[index + 1][0])) for index in edits if calls[index][1] and index + 1 < len(calls) and not lookup(calls[index + 1][0]))
+    row[4] += sum(len(calls[index + 1][0]) for index in edits if calls[index][1] and index + 1 < len(calls) and not lookup(calls[index + 1][0]))
     row[5] += len(calls) - 1 - edits[-1] if edits else 0
-    row[6] += sum(bool(blocks) and blocks[0].startswith("@@ again") for blocks, _ in calls)
-    row[7] += sum(block.split("\n").count("@@ ...") for blocks, _ in calls for block in blocks)
+    row[6] += sum(spec.startswith("@@ again") for spec, _ in calls)
+    row[7] += sum(spec.split("\n").count("@@ ...") for spec, _ in calls)
     row[8] += len(broken)
     row[9] += bool(broken) and not correct.get((task, int(name.split(".")[0])), True)
 

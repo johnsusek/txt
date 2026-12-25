@@ -8,4 +8,4 @@ b
 b
 @@ foo
 -- error --
-block 1 line 3: no line range, and a text line that starts with @@ is written \@@
+spec line 3: no line range, and a text line that starts with @@ is written \@@

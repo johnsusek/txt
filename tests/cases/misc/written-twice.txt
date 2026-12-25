@@ -10,4 +10,4 @@ ONE
 @@ write rewritten.txt
 b
 -- error --
-block 1 line 5: rewritten.txt is written twice
+spec line 5: rewritten.txt is written twice

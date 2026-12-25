@@ -23,7 +23,7 @@ static const json tool = {
   {"inputSchema", {
     {"type", "object"},
     {"properties", {
-      {"spec", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Blocks, each an @@ header with the lines it takes under it, and no line break after its last line. A swap's @@ with goes in the swap's block."}}},
+      {"spec", {{"type", "string"}, {"description", "One or more @@ headers, each with the lines it takes under it, and no line break after the last line."}}},
       {"key", {{"type", "string"}, {"description", "The key an earlier read or find printed. Pass it on every later call, and never hand it to another agent, which gets its own."}}}
     }},
     {"required", json::array({"spec"})}
@@ -33,7 +33,7 @@ static const json tool = {
 
 static const json none;
 
-// What an object holds under a name, or null if it holds nothing there or is no object.
+// What an object holds under a name, or null if it holds nothing there or is no object. A reference, so a long spec is not copied.
 static const json& member(const json& object, const std::string& name) {
   if (!object.is_object()) return none;
 
@@ -56,17 +56,16 @@ static json callTool(const json& arguments, Keys& keys) {
   bool succeeded = false;
   const json& spec = member(arguments, "spec");
   const json& key = member(arguments, "key");
-  bool strings = spec.is_array() && std::all_of(spec.begin(), spec.end(), [](const json& block) { return block.is_string(); });
 
-  if (strings && (key.is_null() || key.is_string())) {
+  if (spec.is_string() && (key.is_null() || key.is_string())) {
     // Nothing a spec throws may end the server, since every key's record of read lines would go with it.
     try {
-      succeeded = runSpec(spec.get<std::vector<std::string>>(), text(arguments, "key"), keys, output);
+      succeeded = runSpec(spec.get_ref<const std::string&>(), text(arguments, "key"), keys, output);
     } catch (const std::exception& failure) {
       output << "txt failed: " << failure.what() << "\n";
     }
   } else {
-    output << "spec has to be a list of strings, and key a string if there is one\n";
+    output << "spec has to be a string, and so does key if there is one\n";
   }
 
   std::string said = std::move(output).str();

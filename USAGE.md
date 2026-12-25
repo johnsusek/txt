@@ -1,18 +1,6 @@
 # Usage
 
-The server's one tool, `tool`, takes two arguments: `spec`, and `key` once a call has printed one. A spec is a list of blocks, each a header that starts with `@@` followed by the lines it needs; a swap's `@@ with` goes in the swap's block. A call that reads two files sends:
-
-```json
-{
-  "key": "v4k7",
-  "spec": [
-    "@@ read src/point.swift 1-20",
-    "@@ read src/use.swift"
-  ]
-}
-```
-
-The examples below show each block's text with its JSON escapes undone, and the text that comes back.
+The server's one tool, `tool`, takes two arguments: `spec`, and `key` once a call has printed one. A spec is a list of headers that start with `@@`, each followed by the lines it needs. The examples below show the `spec` an agent sends and the text that comes back.
 
 ## Read
 
@@ -204,4 +192,4 @@ src/point.swift:5 has to be read again: line 1 changed since it was read
 - A `PLACE` is a file, a folder or a pattern with `*`, `**`, `?`, `[]` and `{a,b}`. Hidden folders and whatever a `.gitignore` names are skipped, unless the `PLACE` names them. A find prints 200 lines at most, each cut at 300 characters, and every line it prints whole counts as read.
 - A `PATH` or `PLACE` can hold spaces, written as they are, and each header takes one.
 - A text line that starts with `@@` is written `\@@`.
-- A line break at the very end of a block is followed by one more line, a blank one, which an edit or swap writes. A write, a find and a one-line swap ignore it.
+- A line break at the very end of a spec is followed by one more line, a blank one, which an edit or swap writes. A write, a find and a one-line swap ignore it.

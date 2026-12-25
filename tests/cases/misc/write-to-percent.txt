@@ -8,7 +8,7 @@ ONE
 @@ write %
 new
 -- error --
-block 1 line 3: write needs a file
+spec line 3: write needs a file
 -- want first.txt --
 ONE
 two

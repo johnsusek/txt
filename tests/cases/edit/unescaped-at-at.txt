@@ -14,4 +14,4 @@ func main() {
 @@ find sample.swift
 @@
 -- error --
-block 1 line 2: a header needs a space after its @@, and a text line that starts with @@ is written \@@
+spec line 2: a header needs a space after its @@, and a text line that starts with @@ is written \@@

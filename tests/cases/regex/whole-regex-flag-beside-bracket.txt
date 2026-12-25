@@ -5,4 +5,4 @@ a
 @@ find/ edge.txt
 (?i)items[0]
 -- error --
-block 1 line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)
+spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)

@@ -3,4 +3,4 @@ A with header with no swap before it is refused.
 @@ with
 x
 -- error --
-block 1 line 1: with follows a swap header and its lines
+spec line 1: with follows a swap header and its lines

@@ -3,6 +3,7 @@
 #include "text/regex.hpp"
 
 #include <cstdint>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,7 +14,7 @@ enum class Kind { replace, insert, append, swap, swapAll, swapFound, swapBlock }
 // A swapBlock holds the lines to find in body and the lines to put there in replacement. Once its place is found it becomes a replace,
 // byText, and keepsBefore and keepsAfter say whether its first and last lines hold text from around the match. notes are what the reply says of that text.
 // A swap made from :~ carries foundHash, the hash its line had when the find ran. An append goes after the file's last line.
-// finalBlank marks a swap whose last line is the blank one its block's final line break made, which it takes only where a blank line follows its other lines.
+// finalBlank marks a swap whose last line is the blank one a spec's final line break made, which it takes only where a blank line follows its other lines.
 // gap is how many of a swap's lines sit above its @@ ..., or 0. header is the edit's place among the spec's edit and write headers, from 1.
 struct Edit {
   std::string label;
@@ -87,4 +88,4 @@ extern const char* instructions;
 
 std::string trimmed(const std::string& text);
 bool blank(std::string_view text);
-bool readSpec(const std::vector<std::string>& blocks, Spec& spec, std::string& error);
+bool readSpec(std::istream& input, Spec& spec, std::string& error);

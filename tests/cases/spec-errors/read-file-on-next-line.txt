@@ -5,4 +5,4 @@ c
 @@ read
 unread.txt
 -- error --
-block 1 line 1: read needs a file
+spec line 1: read needs a file

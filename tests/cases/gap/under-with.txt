@@ -16,4 +16,4 @@ b
 @@ ...
 c
 -- error --
-block 1 line 5: @@ ... goes between the lines of a swap
+spec line 5: @@ ... goes between the lines of a swap

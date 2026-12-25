@@ -2,30 +2,39 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <sstream>
+#include <istream>
 
 const char* instructions = R"(txt reads, searches and edits text files through one tool. Use it where you would otherwise write a sed, perl, awk or Python script, or make several edit calls in a row: one txt call holds any number of edits in any number of files, and nothing is written unless every one of them fits. To replace text you can quote, send `@@ PATH swap`, the old lines, `@@ with` and the new lines; that takes no read and no line numbers first. To see what a long file holds before reading part of it, send `@@ read PATH outline`.)";
 
-const char* usage = R"(Reads, searches and edits text files. `spec` is a list of blocks. Each block is a header, a line that starts with @@, and under it the lines it takes. One call takes any number of blocks, for any number of files.
+const char* usage = R"(Reads, searches and edits text files. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes. One call takes any number of headers, for any number of files.
 
 Pick the header by the job:
   Replace or delete text you can quote, wherever in its lines it starts and stops: @@ PATH swap, the text, then @@ with and the new text. Send it with no read or find first.
   Add lines at the end or the top of a file: @@ PATH $+ or @@ PATH 0+. No read first.
-  Change the same text in many files: a block @@ find PLACE with the text under it, then a block @@ % *~ with the old text and the new text under it, in the same call or the next.
+  Change the same text in many files: @@ find PLACE with the text under it, then @@ % *~ with the old text and the new text under it, in the same call or the next.
   Change lines a read or find printed: @@ PATH N-M, N or N+, by their numbers.
   Find a file by its name: @@ find **/NAME, with no text line.
   See what a long file holds before reading part of it: @@ read PATH outline.
 
-One call with four edits in two files, as four blocks. An edit header with no PATH, here @@ swap, keeps the file of the header before. The second swap's text stops part way through its line, `func main() {`, and the rest of that line stays. The third has no @@ with, so its line is deleted:
+One call with four edits in two files. An edit header with no PATH, here @@ swap, keeps the file of the header before. The second swap's text stops part way through its line, `func main() {`, and the rest of that line stays. The third has no @@ with, so its line is deleted:
 
-[
-  "@@ src/point.swift swap\n  var x = 0\n  var y = 0\n@@ with\n  var x = 0.0\n  var y = 0.0",
-  "@@ swap\nfunc main(\n@@ with\n/// Prints the origin.\nfunc main(",
-  "@@ swap\nfunc origin() -> Point { Point() }",
-  "@@ src/use.swift $+\nfunc origin() -> Point { Point() }"
-]
+@@ src/point.swift swap
+  var x = 0
+  var y = 0
+@@ with
+  var x = 0.0
+  var y = 0.0
+@@ swap
+func main(
+@@ with
+/// Prints the origin.
+func main(
+@@ swap
+func origin() -> Point { Point() }
+@@ src/use.swift $+
+func origin() -> Point { Point() }
 
-A block stops at the last character of its last line, as each one here does. Put no line break there: one adds a blank line to the block's last edit or swap.
+A spec stops at the last character of its last line, as that one does after `Point() }`. Put no line break there: one adds a blank line to its last edit or swap.
 A call makes every one of its edits or none, and a reply that is not an error means they were made as written, so do not read or find afterwards to check.
 
 Every header:
@@ -43,7 +52,7 @@ Every header:
   @@ PATH N~  on line N, swap the text on the next line for the text on the line after it, with no @@ with between the two
   @@ PATH *~  the same swap wherever the text is in the file
   @@ % *~, @@ % :~, @@ % 0+, @@ % $+  *~, 0+ or $+ in every file, or N~ on every line, that the find before it matched
-  @@ again  the first block after a refused call: run the edits it held, with the blocks that follow
+  @@ again  first in a spec after a refused call: run the edits it held, with the headers that follow
 
 A PLACE is a file, a folder or a pattern with *, **, ?, [] and {a,b}. A PATH is relative to the folder the server was started in and takes spaces as they are.
 FIRST and LAST are optional guards, how lines N and M start, written with ... between them. An edit whose guard does not match is refused.
@@ -300,7 +309,7 @@ static bool parseFind(std::string rest, Query& query, std::string& error) {
   return error.empty();
 }
 
-bool readSpec(const std::vector<std::string>& blocks, Spec& spec, std::string& error) {
+bool readSpec(std::istream& input, Spec& spec, std::string& error) {
   enum class Target { none, read, find, edit, write, with };
   std::string line;
   std::string path;
@@ -313,13 +322,11 @@ bool readSpec(const std::vector<std::string>& blocks, Spec& spec, std::string& e
   size_t number = 0;
   size_t lastFind = 0;
   size_t current = 0;
-  size_t block = 0;
-  std::istringstream input;
-  bool ended = true;
+  bool ended = false;
   bool more = true;
 
   auto fail = [&](const std::string& message) {
-    error = "block " + std::to_string(block) + " line " + std::to_string(number) + ": " + message;
+    error = "spec line " + std::to_string(number) + ": " + message;
     return false;
   };
 
@@ -358,8 +365,7 @@ bool readSpec(const std::vector<std::string>& blocks, Spec& spec, std::string& e
     return spec.files[current];
   };
 
-  // A line break at the very end of a block leaves one more line, a blank one, so the loop goes on until getline has hit the end of the block.
-  // The loop starts as if a block had just ended, so its first turn loads the first block.
+  // A line break at the very end leaves one more line, a blank one, so the loop goes on until getline has hit the end of the input.
   while (true) {
     more = !ended;
     line.clear();
@@ -370,12 +376,6 @@ bool readSpec(const std::vector<std::string>& blocks, Spec& spec, std::string& e
       ended = input.eof();
 
       if (line.ends_with('\r')) line.pop_back();
-    }
-
-    // A text line opening a block would join the lines of the block before.
-    if (more && number == 0 && line.rfind("@@ ", 0) != 0) {
-      number++;
-      return fail("a block starts with an @@ header");
     }
 
     if (more && line.rfind("@@ ", 0) != 0) {
@@ -411,17 +411,6 @@ bool readSpec(const std::vector<std::string>& blocks, Spec& spec, std::string& e
       return fail(error);
     }
 
-    // A block's end closes its last header, as the end of a spec would.
-    if (!more && block < blocks.size()) {
-      input.clear();
-      input.str(blocks[block++]);
-      ended = false;
-      number = 0;
-      swapOpen = false;
-      target = Target::none;
-      continue;
-    }
-
     if (!more) break;
 
     number++;
@@ -442,8 +431,6 @@ bool readSpec(const std::vector<std::string>& blocks, Spec& spec, std::string& e
     }
 
     if (verb == "with" && rest.empty()) {
-      if (number == 1 && block > 1) return fail("with goes in the block of its swap, after the lines to find");
-
       if (!afterSwap) return fail("with follows a swap header and its lines");
 
       target = Target::with;

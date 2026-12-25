@@ -13,4 +13,4 @@ func b() {
 @@ ...
 b
 -- error --
-block 1 line 2: swap needs a line above its @@ ... and one below it
+spec line 2: swap needs a line above its @@ ... and one below it

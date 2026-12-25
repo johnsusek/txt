@@ -3,4 +3,4 @@ A write without a file is refused.
 @@ write
 new
 -- error --
-block 1 line 1: write needs a file
+spec line 1: write needs a file

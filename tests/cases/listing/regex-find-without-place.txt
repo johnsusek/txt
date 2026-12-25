@@ -3,4 +3,4 @@ A find/ without a place to look is refused.
 @@ find/
 Point
 -- error --
-block 1 line 1: find needs a place to look
+spec line 1: find needs a place to look

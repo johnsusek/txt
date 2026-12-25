@@ -27,7 +27,7 @@ func main() {
 @@ sample.swift 4-5 var x
   var x = 1
 -- error --
-block 1 line 1: 4-5 takes its guards as FIRST ... LAST, with the three dots between them, or takes none
+spec line 1: 4-5 takes its guards as FIRST ... LAST, with the three dots between them, or takes none
 -- want sample.swift --
 import Foundation
 

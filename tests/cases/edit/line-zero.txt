@@ -27,18 +27,18 @@ func main() {
 @@ sample.swift 0
 x
 -- error --
-block 1 line 1: no line range, and a text line that starts with @@ is written \@@
+spec line 1: no line range, and a text line that starts with @@ is written \@@
 -- call --
 @@ sample.swift 0~
 a
 b
 -- error --
-block 1 line 1: no line range, and a text line that starts with @@ is written \@@
+spec line 1: no line range, and a text line that starts with @@ is written \@@
 -- call --
 @@ sample.swift 0-2
 x
 -- error --
-block 1 line 1: no line range, and a text line that starts with @@ is written \@@
+spec line 1: no line range, and a text line that starts with @@ is written \@@
 -- want sample.swift --
 import Foundation
 

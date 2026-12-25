@@ -5,4 +5,4 @@ a
 @@ find/ edge.txt
 \141
 -- error --
-block 1 line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61
+spec line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61

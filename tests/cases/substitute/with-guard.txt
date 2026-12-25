@@ -28,7 +28,7 @@ func main() {
 x = 0
 x = 1
 -- error --
-block 1 line 1: 4~ takes no guard
+spec line 1: 4~ takes no guard
 -- want sample.swift --
 import Foundation
 

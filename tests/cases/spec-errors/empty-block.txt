@@ -1,4 +1,0 @@
-An empty block is refused.
--- call --
--- error --
-block 1 line 1: a block starts with an @@ header

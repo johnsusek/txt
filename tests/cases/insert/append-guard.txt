@@ -5,4 +5,4 @@ a
 @@ append1.txt $+ a
 z
 -- error --
-block 1 line 1: $+ takes no guard
+spec line 1: $+ takes no guard

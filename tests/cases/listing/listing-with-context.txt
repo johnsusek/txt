@@ -5,4 +5,4 @@ b
 -- call --
 @@ find listed +2
 -- error --
-block 1 line 1: find with +N takes its text on the line after it
+spec line 1: find with +N takes its text on the line after it

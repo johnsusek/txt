@@ -17,4 +17,4 @@ TWO
 @@ with
 two
 -- error --
-block 1 line 7: no file named yet
+spec line 7: no file named yet
