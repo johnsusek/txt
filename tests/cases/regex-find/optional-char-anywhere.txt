@@ -1,0 +1,15 @@
+A find/ needs no character a quantifier makes optional, two bytes or escaped, at the start of a regex or far into a long one.
+-- file opt.txt --
+b
+-- call --
+@@ find/ opt.txt
+é?\.?b
+-- reply --
+== opt.txt
+1	b
+-- call --
+@@ find/ opt.txt
+(?:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)?é?\.?b
+-- reply --
+== opt.txt
+1	b

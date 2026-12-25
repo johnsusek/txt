@@ -1,0 +1,11 @@
+With named groups, $<> puts in nothing and $< with no > after it stays as written.
+-- file named.txt --
+ab
+-- call --
+@@ named.txt *~/
+(?<x>a)(b)
+[$<>]$<x
+-- reply --
+named.txt: 1 swapped
+-- want named.txt --
+[]$<x

@@ -1,0 +1,11 @@
+With ten groups, $10 is the tenth group, at the start of a replacement and far into one.
+-- file ten.txt --
+abcdefghij
+-- call --
+@@ ten.txt *~/
+(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)
+$10----------------------------------------$10
+-- reply --
+ten.txt: 1 swapped
+-- want ten.txt --
+j----------------------------------------j

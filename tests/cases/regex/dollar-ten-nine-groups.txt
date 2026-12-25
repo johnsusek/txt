@@ -1,0 +1,11 @@
+With nine groups, $10 is the first group then 0.
+-- file nine.txt --
+abcdefghi
+-- call --
+@@ nine.txt *~/
+(a)(b)(c)(d)(e)(f)(g)(h)(i)
+$10
+-- reply --
+nine.txt: 1 swapped
+-- want nine.txt --
+a0

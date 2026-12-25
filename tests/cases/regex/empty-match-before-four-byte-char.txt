@@ -1,0 +1,9 @@
+A line regex that matches empty text before U+10000 matches there once, not again inside the character.
+-- file p.txt hex --
+f09080800a
+-- call --
+@@ p.txt 1~/
+(?=\u{10000})|(?=\udc00)
+X
+-- error --
+p.txt:1 regex matches empty text

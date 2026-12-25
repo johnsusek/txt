@@ -1,0 +1,11 @@
+A replacement keeps $<name> as written when the regex has no named groups.
+-- file plain.txt --
+a
+-- call --
+@@ plain.txt *~/
+(a)
+$<x>
+-- reply --
+plain.txt: 1 swapped
+-- want plain.txt --
+$<x>

@@ -111,8 +111,6 @@ static std::vector<std::string> requiredRuns(const std::string& regex) {
 
     run.append(regex, index, width);
     index += width - 1;
-
-    if (next == '+') end();
   }
 
   end();

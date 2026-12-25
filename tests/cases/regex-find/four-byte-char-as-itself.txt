@@ -1,0 +1,10 @@
+A find/ regex takes a four-byte character as itself, U+10000 too.
+-- file chars.txt hex --
+f09080800af09f98800a
+-- call --
+@@ find/ chars.txt
+^[\u{10000}😀]$
+-- reply --
+== chars.txt
+1	𐀀
+2	😀

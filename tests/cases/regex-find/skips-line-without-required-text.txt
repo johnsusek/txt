@@ -1,0 +1,37 @@
+A find/ regex skips a line that lacks text every match holds, in order, so a regex that would backtrack too far there never runs on it.
+-- file 1.txt --
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+-- file 2.txt --
+X Y aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+-- file 3.txt --
+abX abaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+-- call --
+@@ find/ 1.txt
+(a+)+X
+-- reply --
+no line holds "(a+)+X"
+-- call --
+@@ find/ 1.txt
+(a+)+[b]X
+-- reply --
+no line holds "(a+)+[b]X"
+-- call --
+@@ find/ 1.txt
+(a+)+[bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb]X
+-- reply --
+no line holds "(a+)+[bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb]X"
+-- call --
+@@ find/ 1.txt
+(a+)+b{1}X
+-- reply --
+no line holds "(a+)+b{1}X"
+-- call --
+@@ find/ 2.txt
+(a+)+XY
+-- reply --
+no line holds "(a+)+XY"
+-- call --
+@@ find/ 3.txt
+ab(a+)+bX
+-- reply --
+no line holds "ab(a+)+bX"
