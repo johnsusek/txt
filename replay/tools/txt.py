@@ -1,4 +1,6 @@
 """Replays an edit as one call to the txt MCP server: a swap, which names its lines by their text and so needs no read first."""
+import json
+
 from client import call
 from hunks import groups
 
@@ -49,31 +51,31 @@ def block(path, old, new):
 
 
 def spec(path, edit):
-  """The spec an agent would write without having read the file: the shortest of a swap of the Edit call's own text, a swap of each run of changed lines, and a one-line swap."""
+  """The blocks an agent would send without having read the file: the shortest of a swap of the Edit call's own text, a swap of each run of changed lines, and a one-line swap."""
   if edit["replaceAll"]:
     if "\n" in edit["old"] + edit["new"]:
       raise ValueError(f"{path}: no swap replaces text that spans lines everywhere")
 
-    return f"@@ {path} *~\n{escaped(edit['old'])}" + (f"\n{escaped(edit['new'])}" if edit["new"] else "")
+    return [f"@@ {path} *~\n{escaped(edit['old'])}" + (f"\n{escaped(edit['new'])}" if edit["new"] else "")]
 
-  candidates = [block(path, edit["old"], edit["new"])]
+  candidates = [[block(path, edit["old"], edit["new"])]]
   runs = list(groups(edit["hunks"]))
 
   if all(removed and edit["original"].count("\n".join(removed)) == 1 for _, removed, _, _ in runs):
-    candidates.append("\n".join(block(path, "\n".join(removed), "\n".join(added)) for _, removed, added, _ in runs))
+    candidates.append([block(path, "\n".join(removed), "\n".join(added)) for _, removed, added, _ in runs])
 
   if len(runs) == 1 and len(runs[0][1]) == 1 and len(runs[0][2]) == 1:
     swap = fragments(runs[0][1][0], runs[0][2][0], edit["original"])
 
     if swap:
-      candidates.append(f"@@ {path} *~\n{escaped(swap[0])}" + (f"\n{escaped(swap[1])}" if swap[1] else ""))
+      candidates.append([f"@@ {path} *~\n{escaped(swap[0])}" + (f"\n{escaped(swap[1])}" if swap[1] else "")])
 
-  return min(candidates, key=len)
+  return min(candidates, key=lambda blocks: len(json.dumps(blocks)))
 
 
 def read(session, path, prefix):
   """Reads the whole file, for the comparison of what a read costs, and keeps the key the first read prints."""
-  arguments = {"spec": f"@@ read {path}"}
+  arguments = {"spec": [f"@@ read {path}"]}
 
   if "key" in session:
     arguments["key"] = session["key"]

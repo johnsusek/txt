@@ -156,7 +156,7 @@ static std::string check(const std::string& text, const std::string& old, const 
   std::string spec = "@@ " + name + " swap\n" + escaped(old) + (replacement.empty() ? "" : "\n@@ with\n" + escaped(replacement));
   Keys keys;
   std::ostringstream output;
-  bool took = runSpec(spec, "", keys, output);
+  bool took = runSpec({spec}, "", keys, output);
   std::ostringstream written;
   written << std::ifstream(name, std::ios::binary).rdbuf();
   std::string now = written.str();

@@ -41,11 +41,13 @@ send() {
   IFS= read -r reply <&4
 }
 
-# Runs a spec, the second argument or else standard input, under a key or with an empty one, and prints what the tool said.
+# Runs a spec, its blocks the arguments after the key or else standard input as one block, under a key or with an empty one, and prints what the tool said.
 # Fails if the tool marked its result as an error.
 as() {
-  local spec="${2-$(cat)}"
-  send "$(jq -cn --arg key "$1" --arg spec "$spec" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: ({spec: $spec} + if $key == "" then {} else {key: $key} end)}}')"
+  local key="$1"
+  shift
+  [ $# -gt 0 ] || set -- "$(cat)"
+  send "$(jq -cn --arg key "$key" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: ({spec: $ARGS.positional} + if $key == "" then {} else {key: $key} end)}}' --args "$@")"
   jq -r '.result.content[0].text' <<< "$reply"
   [ "$(jq '.result.isError' <<< "$reply")" == "false" ]
 }
@@ -218,7 +220,7 @@ check "escaped \\@@ line" '\@@ kept' "$(sed -n 2p sample.swift)"
 
 report=$(run $'@@ find sample.swift\n@@')
 check "unescaped @@ text: status" 1 $?
-check "unescaped @@ text: message" 'spec line 2: a header needs a space after its @@, and a text line that starts with @@ is written \@@' "$report"
+check "unescaped @@ text: message" 'block 1 line 2: a header needs a space after its @@, and a text line that starts with @@ is written \@@' "$report"
 
 fixture sample.swift
 report=$(run <<'EOF'
@@ -227,7 +229,7 @@ report=$(run <<'EOF'
 EOF
 )
 check "range without end guard: status" 1 $?
-check "range without end guard: message" "spec line 1: 4-5 takes its guards as FIRST ... LAST, with the three dots between them, or takes none" "$report"
+check "range without end guard: message" "block 1 line 1: 4-5 takes its guards as FIRST ... LAST, with the three dots between them, or takes none" "$report"
 
 report=$(run <<'EOF'
 @@ sample.swift 40 x
@@ -236,7 +238,7 @@ EOF
 )
 check "past the end: status" 1 $?
 check "past the end: message" "sample.swift: 40 is past the last line, 10" "$report"
-refusal='spec line 1: no line range, and a text line that starts with @@ is written \@@'
+refusal='block 1 line 1: no line range, and a text line that starts with @@ is written \@@'
 check "line 0 is no line" "$(printf '%s\n' "$refusal" "$refusal" "$refusal")" "$(run $'@@ sample.swift 0\nx'; run $'@@ sample.swift 0~\na\nb'; run $'@@ sample.swift 0-2\nx')"
 check "failed calls left the file alone" "$(cat untouched.swift)" "$(cat sample.swift)"
 
@@ -278,7 +280,7 @@ x = 1
 EOF
 )
 check "substitute with a guard: status" 1 $?
-check "substitute with a guard: message" "spec line 1: 4~ takes no guard" "$report"
+check "substitute with a guard: message" "block 1 line 1: 4~ takes no guard" "$report"
 
 report=$(run <<'EOF'
 @@ sample.swift 4~
@@ -543,13 +545,13 @@ run $'@@ branches.txt *~/\n(?<n>a)x|(?<n>b)\n[$<n>]' > /dev/null
 check "regex: a name two branches share stands for the group that took part" '[b] [a]' "$(cat branches.txt)"
 printf 'a\n' > edge.txt
 check "regex: an empty match right after a match at the end of a line" 'edge.txt:1 regex matches empty text' "$(run $'@@ edge.txt *~/\na|\\b\nX' | head -1)"
-check "regex: a literal ] is refused with the u flag's way to write it" 'spec line 1: find has a bad regex: syntax error; with the u flag a literal {, } or ] is written \{, \} or \]' "$(run $'@@ find/ edge.txt\na]')"
-check "regex: an octal escape is refused with the way to write a code" 'spec line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61' "$(run $'@@ find/ edge.txt\n\\141')"
-check "regex: a flag for the whole regex is refused with the way to put it on a group" "spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)a')"
-check "regex: a flag for the whole regex beside a ] gets only the group hint" "spec line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)items[0]')"
-check "regex: a literal { after text is refused with the u flag's way to write it" "spec line 1: find has a bad regex: invalid repetition count; with the u flag a literal {, } or ] is written \{, \} or \]" "$(run $'@@ find/ edge.txt\nif (x) {')"
-check "regex: a repeated quantifier gets no u flag hint" "spec line 1: find has a bad regex: nothing to repeat" "$(run $'@@ find/ edge.txt\na++')"
-check "regex: nothing to repeat beside a ] gets no u flag hint" "spec line 1: find has a bad regex: nothing to repeat" "$(run $'@@ find/ edge.txt\n*]')"
+check "regex: a literal ] is refused with the u flag's way to write it" 'block 1 line 1: find has a bad regex: syntax error; with the u flag a literal {, } or ] is written \{, \} or \]' "$(run $'@@ find/ edge.txt\na]')"
+check "regex: an octal escape is refused with the way to write a code" 'block 1 line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61' "$(run $'@@ find/ edge.txt\n\\141')"
+check "regex: a flag for the whole regex is refused with the way to put it on a group" "block 1 line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)a')"
+check "regex: a flag for the whole regex beside a ] gets only the group hint" "block 1 line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)" "$(run $'@@ find/ edge.txt\n(?i)items[0]')"
+check "regex: a literal { after text is refused with the u flag's way to write it" "block 1 line 1: find has a bad regex: invalid repetition count; with the u flag a literal {, } or ] is written \{, \} or \]" "$(run $'@@ find/ edge.txt\nif (x) {')"
+check "regex: a repeated quantifier gets no u flag hint" "block 1 line 1: find has a bad regex: nothing to repeat" "$(run $'@@ find/ edge.txt\na++')"
+check "regex: nothing to repeat beside a ] gets no u flag hint" "block 1 line 1: find has a bad regex: nothing to repeat" "$(run $'@@ find/ edge.txt\n*]')"
 
 fixture one.swift
 chmod 444 sample.swift
@@ -1008,9 +1010,9 @@ report=$(run <<'EOF'
 stray
 EOF
 )
-check "text after a read: message" "spec line 1: text after a header that takes none" "$report"
-check "read with its file on the next line" "spec line 1: read needs a file" "$(run $'@@ read\nunread.txt')"
-check "a spec with no headers" "nothing to do" "$(run '')"
+check "text after a read: message" "block 1 line 1: text after a header that takes none" "$report"
+check "read with its file on the next line" "block 1 line 1: read needs a file" "$(run $'@@ read\nunread.txt')"
+check "an empty block" "block 1 line 1: a block starts with an @@ header" "$(run '')"
 
 # Another process holds the folder lock for a second; an edit in that folder has to wait for it.
 mkdir locked
@@ -1040,11 +1042,31 @@ PLAIN
 EOF
 check "bytes that are not UTF-8: kept on a line no edit touches" "636166e90a504c41494e0a" "$(xxd -p latin.txt)"
 
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ write escapes.txt\n\ud83d\ude00\t\"\\ \u00e9"}}}'
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ write escapes.txt\n\ud83d\ude00\t\"\\ \u00e9"]}}}'
 check "JSON escapes in a spec reach the file as their characters" "$(printf '\xf0\x9f\x98\x80\t"\\ \xc3\xa9')" "$(cat escapes.txt)"
 
-send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt"]}}}'
-check "a spec that is no string" '["spec has to be a string, and so does key if there is one",true]' "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
+spec_refused='["spec has to be a list of strings, and key a string if there is one",true]'
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ read seed.txt"}}}'
+check "a spec that is no list" "$spec_refused" "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt",1]}}}'
+check "a block that is no string" "$spec_refused" "$(jq -c '[.result.content[0].text, .result.isError]' <<< "$reply")"
+send '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tool","arguments":{"spec":[]}}}'
+check "a spec with no blocks" "nothing to do" "$(jq -r '.result.content[0].text' <<< "$reply")"
+
+fixture blocks.swift
+run $'@@ blocks.swift swap\n  var x = 0\n@@ with\n  var x = 1' $'@@ swap\n  print(Point())\n@@ with\n  print(Point(), 2)' $'@@ blocks.swift $+\n// end' > /dev/null
+check "blocks: a swap, a swap with no path and an append" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 1' '  var y = 0' '}' '' 'func main() {' '  print(Point(), 2)' '}' '// end')" "$(cat blocks.swift)"
+
+fixture blocks.swift
+run $'@@ blocks.swift swap\n  var y = 0\n' $'@@ blocks.swift $+\n// end' > /dev/null
+check "blocks: a line break ending a swap's block is taken as a spec's last one" "$(printf '%s\n' 'import Foundation' '' 'struct Point {' '  var x = 0' '}' '' 'func main() {' '  print(Point())' '}' '// end')" "$(cat blocks.swift)"
+
+run $'@@ write first.txt\none\n' $'@@ write second.txt\ntwo' > /dev/null
+check "blocks: a write drops its block's final line break" "one|two" "$(cat first.txt)|$(cat second.txt)"
+
+check "blocks: text opening a block" "block 2 line 1: a block starts with an @@ header" "$(run '@@ read blocks.swift' 'stray')"
+check "blocks: with in a block of its own" "block 2 line 1: with goes in the block of its swap, after the lines to find" "$(run $'@@ blocks.swift swap\n  var x = 0' $'@@ with\n  var x = 2')"
+check "blocks: an error names its block and its line there" 'block 2 line 3: no line range, and a text line that starts with @@ is written \@@' "$(run '@@ read blocks.swift' $'@@ blocks.swift swap\nb\n@@ foo')"
 
 fixture sample.swift
 report=$(run <<'EOF'
@@ -1146,7 +1168,7 @@ check "swap of lines there twice: message" "twice.txt: swap's lines are there 2 
 check "swap of lines there twice left the file alone" "$(printf '%s\n' 'a' 'b' 'a' 'b')" "$(cat twice.txt)"
 
 report=$(run $'@@ with\nx')
-check "with and no swap: message" "spec line 1: with follows a swap header and its lines" "$report"
+check "with and no swap: message" "block 1 line 1: with follows a swap header and its lines" "$report"
 
 report=$(run '@@ sample.swift swap')
 check "swap with no lines: message" "sample.swift: swap takes the lines to find under it, then @@ with and the lines to put in their place" "$report"
@@ -1362,7 +1384,7 @@ check "an edit call drops the held edits" "@@ again has no held edits: it follow
 check "again with no key" "@@ again needs your key" "$(as "" '@@ again')"
 fresh=$(as "" '@@ read seed.txt' | head -1)
 check "again under a key that holds nothing" "@@ again has no held edits: it follows a refused call under your key" "$(as "${fresh#key }" '@@ again')"
-check "again after another header" "spec line 2: again goes first in its spec" "$(run $'@@ read hold.txt\n@@ again')"
+check "again after another header" "block 1 line 2: again goes first in its spec" "$(run $'@@ read hold.txt\n@@ again')"
 printf 'a\n' > again
 printf 'b\n' > with
 run $'@@ read again\n@@ read with\n@@ again 1 a\nA\n@@ with 1 b\nB' > /dev/null
@@ -1432,11 +1454,11 @@ check "a gap that takes one line" "$(printf '%s\n' 'gap.swift: -2 from 5' 'gap.s
 gapFile
 check "lines above a gap there twice" "gap.swift: the lines above swap's @@ ... are there 2 times, first at lines 4 and 8; give more of them" "$(run $'@@ gap.swift swap\n}\n@@ ...\nfunc b() {')"
 check "nothing below a gap fits" 'gap.swift: swap'"'"'s lines above @@ ... are at line 6, and nothing below fits the lines under it, the first of which is "nothing"' "$(run $'@@ gap.swift swap\nfunc b() {\n@@ ...\nnothing')"
-check "two gaps" "spec line 5: swap takes one @@ ..." "$(run $'@@ gap.swift swap\na\n@@ ...\nb\n@@ ...\nc')"
-check "a gap with nothing above it" "spec line 2: swap needs a line above its @@ ... and one below it" "$(run $'@@ gap.swift swap\n@@ ...\nb')"
+check "two gaps" "block 1 line 5: swap takes one @@ ..." "$(run $'@@ gap.swift swap\na\n@@ ...\nb\n@@ ...\nc')"
+check "a gap with nothing above it" "block 1 line 2: swap needs a line above its @@ ... and one below it" "$(run $'@@ gap.swift swap\n@@ ...\nb')"
 check "a gap with nothing below it" "gap.swift: swap needs a line above its @@ ... and one below it" "$(run $'@@ gap.swift swap\na\n@@ ...\n')"
-check "a gap under with" "spec line 5: @@ ... goes between the lines of a swap" "$(run $'@@ gap.swift swap\na\n@@ with\nb\n@@ ...\nc')"
-check "a gap under a numbered header" "spec line 3: @@ ... goes between the lines of a swap" "$(run $'@@ gap.swift 1\na\n@@ ...\nb')"
+check "a gap under with" "block 1 line 5: @@ ... goes between the lines of a swap" "$(run $'@@ gap.swift swap\na\n@@ with\nb\n@@ ...\nc')"
+check "a gap under a numbered header" "block 1 line 3: @@ ... goes between the lines of a swap" "$(run $'@@ gap.swift 1\na\n@@ ...\nb')"
 run $'@@ gap.swift swap\nfunc b() {\n@@ with\n\\@@ ...' > /dev/null
 check "a text line \\@@ ... is written @@ ..." "@@ ..." "$(sed -n 6p gap.swift)"
 
@@ -1517,19 +1539,19 @@ check "% :~ after a listing: status" 1 $?
 check "% :~ after a listing: message" "%: :~ needs a find with text" "$(tail -1 <<< "$report")"
 
 report=$(run $'@@ append1.txt $+ a\nz')
-check "\$+ with a guard" 'spec line 1: $+ takes no guard' "$report"
-check "0+ with a guard" 'spec line 1: 0+ takes no guard' "$(run $'@@ append1.txt 0+ a\nz')"
+check "\$+ with a guard" 'block 1 line 1: $+ takes no guard' "$report"
+check "0+ with a guard" 'block 1 line 1: 0+ takes no guard' "$(run $'@@ append1.txt 0+ a\nz')"
 
 report=$(run '@@ find/ listed')
-check "find/ with no text" "spec line 1: find takes its text on the one line after it" "$report"
-check "find with two lines of text" "spec line 1: find takes its text on the one line after it" "$(run $'@@ find listed\na\nb')"
-check "find/ without a place" "spec line 1: find needs a place to look" "$(run $'@@ find/\nPoint')"
+check "find/ with no text" "block 1 line 1: find takes its text on the one line after it" "$report"
+check "find with two lines of text" "block 1 line 1: find takes its text on the one line after it" "$(run $'@@ find listed\na\nb')"
+check "find/ without a place" "block 1 line 1: find needs a place to look" "$(run $'@@ find/\nPoint')"
 
 report=$(run '@@ find listed +2')
-check "a listing with +N" "spec line 1: find with +N takes its text on the line after it" "$report"
+check "a listing with +N" "block 1 line 1: find with +N takes its text on the line after it" "$report"
 
 report=$(run '@@ find listed +block')
-check "a listing with +block" "spec line 1: find with +block takes its text on the line after it" "$report"
+check "a listing with +block" "block 1 line 1: find with +block takes its text on the line after it" "$report"
 check "a + without a short count is part of the place" "$(printf '%s\n' 'listed +: no such file or folder' 'listed +99999999999999999999: no such file or folder')" "$(run '@@ find listed +'; run '@@ find listed +99999999999999999999')"
 
 mkdir -p ignoring/.git ignoring/out ignoring/src/gen ignoring/kept
@@ -1636,16 +1658,16 @@ check "a header with no path after a read: the file edited before" "$(printf '%s
 check "a header with no path after a read: the file read" "$(printf '%s\n' 'one' 'TWO')" "$(cat second.txt)"
 
 report=$(run $'@@ first.txt swap\nONE\n@@ with\none\n@@ find second.txt\nTWO\n@@ swap\nTWO\n@@ with\ntwo')
-check "a header with no path after a find" "spec line 7: no file named yet" "$report"
+check "a header with no path after a find" "block 1 line 7: no file named yet" "$report"
 
 report=$(run $'@@ write third.txt\nbody\n@@ $+\nmore')
 check "a header with no path after a write" "third.txt is both written and edited" "$report"
 
 report=$(run $'@@ find first.txt\nONE\n@@ write %\nnew')
-check "write to %" "spec line 3: write needs a file" "$report"
+check "write to %" "block 1 line 3: write needs a file" "$report"
 check "write to %: file untouched" "$(printf '%s\n' 'ONE' 'two')" "$(cat first.txt)"
-check "write without a file" "spec line 1: write needs a file" "$(run $'@@ write\nnew')"
-check "a file written twice, with a find between" "spec line 5: rewritten.txt is written twice" "$(run $'@@ write rewritten.txt\na\n@@ find first.txt\nONE\n@@ write rewritten.txt\nb')"
+check "write without a file" "block 1 line 1: write needs a file" "$(run $'@@ write\nnew')"
+check "a file written twice, with a find between" "block 1 line 5: rewritten.txt is written twice" "$(run $'@@ write rewritten.txt\na\n@@ find first.txt\nONE\n@@ write rewritten.txt\nb')"
 
 # One link that leads nowhere among 40 files: the walk has to pass it and still give every file.
 mkdir -p linked
@@ -1693,7 +1715,7 @@ for number in $(seq 1 120); do
   printf 'alpha\n' > "wide/$number/file.txt"
 done
 
-call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: {spec: $spec}}}')
+call=$(jq -cn --arg spec $'@@ find wide\nalpha\n@@ % *~\nalpha\nomega' '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "tool", arguments: {spec: [$spec]}}}')
 check "an edit in more folders than the soft limit on open files" false "$( (ulimit -S -n 64; "$tool" <<< "$call") | jq '.result.isError')"
 check "an edit in more folders than the soft limit on open files: file" "omega" "$(cat wide/120/file.txt)"
 
@@ -1871,8 +1893,8 @@ printf 'a\nb\n' > noblank.txt
 check "a swap whose first line is empty, where no line is" 'noblank.txt: no line is empty, the first of swap'"'"'s 2' "$(run $'@@ noblank.txt swap\n\na\n@@ with\nX')"
 printf 'a\n\nb\n' > blanks.txt
 check "a swap whose first line is spaces, where a blank line has none" 'blanks.txt: no line is "  ", the first of swap'"'"'s 2; line 2 is blank with other whitespace' "$(run $'@@ blanks.txt swap\n  \nb\n@@ with\nX')"
-check "an unescaped @@ text line names the escape" 'spec line 3: no line range, and a text line that starts with @@ is written \@@' "$(run $'@@ blanks.txt swap\nb\n@@ foo')"
-check "a refused header is named before a bad line under it" 'spec line 1: 1~ takes no guard' "$(run $'@@ blanks.txt 1~ b\n@@x')"
+check "an unescaped @@ text line names the escape" 'block 1 line 3: no line range, and a text line that starts with @@ is written \@@' "$(run $'@@ blanks.txt swap\nb\n@@ foo')"
+check "a refused header is named before a bad line under it" 'block 1 line 1: 1~ takes no guard' "$(run $'@@ blanks.txt 1~ b\n@@x')"
 
 printf '%s\n' l1 l2 l3 l4 l5 l6 > moves.txt
 run '@@ read moves.txt' > /dev/null
@@ -1890,7 +1912,7 @@ check "discover sends instructions" "true" "$(jq -r '.result.instructions | star
 send '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{'"$version"'}}'
 check "tools/list from a request that names its version" '["tool",["spec"],"complete",3600000,"public"]' "$(jq -c '[.result.tools[0].name, .result.tools[0].inputSchema.required, .result.resultType, .result.ttlMs, .result.cacheScope]' <<< "$reply")"
 
-send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool","arguments":{"spec":"@@ read seed.txt","key":"'"$key"'"},'"$version"'}}'
+send '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool","arguments":{"spec":["@@ read seed.txt"],"key":"'"$key"'"},'"$version"'}}'
 check "tools/call from a request that names its version" '["1\tseed",false,"complete"]' "$(jq -c '[.result.content[0].text, .result.isError, .result.resultType]' <<< "$reply")"
 
 send '{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}}'

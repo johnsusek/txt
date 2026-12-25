@@ -95,7 +95,7 @@ static void loadWrite(const FileEdits& file, const Seen* seen, Document& documen
   }
 }
 
-bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::ostream& output) {
+bool runSpec(const std::vector<std::string>& blocks, const std::string& key, Keys& keys, std::ostream& output) {
   Held* holder = nullptr;
   std::string error;
 
@@ -109,9 +109,8 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   }
 
   Spec spec;
-  std::istringstream input(text);
 
-  if (!readSpec(input, spec, error)) return fail({error}, output);
+  if (!readSpec(blocks, spec, error)) return fail({error}, output);
 
   if (spec.again && !holder) return fail({"@@ again needs your key"}, output);
 
