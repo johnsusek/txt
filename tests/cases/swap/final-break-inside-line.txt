@@ -1,0 +1,20 @@
+A final line break under a swap that stops inside a line takes no blank line.
+-- file part.txt --
+a
+b c
+
+d
+-- call --
+@@ part.txt swap
+a
+b
+
+-- reply --
+part.txt: -1 from 3
+1	 c
+2	
+3	d
+-- want part.txt --
+ c
+
+d

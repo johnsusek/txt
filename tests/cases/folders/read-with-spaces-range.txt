@@ -1,0 +1,8 @@
+A read of a path with spaces, and a range.
+-- file two words/a file.swift --
+old() spaced
+kept
+-- call --
+@@ read two words/a file.swift 2
+-- reply --
+2	kept

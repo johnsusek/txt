@@ -1,0 +1,58 @@
+A replacement and an insertion after its last line both apply, as do a deletion and an insertion after the same line.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ read sample.swift
+-- reply --
+1	import Foundation
+2	
+3	struct Point {
+4	  var x = 0
+5	  var y = 0
+6	}
+7	
+8	func main() {
+9	  print(Point())
+10	}
+-- call --
+@@ sample.swift 4-5 var x ... var y
+  var both = 0
+@@ 5+ var y
+  var z = 0
+  var w = 0
+@@ 9 print
+@@ 9+ print
+  run()
+-- reply --
+sample.swift: +1 from 6
+2	
+3	struct Point {
+4	  var both = 0
+5	  var z = 0
+6	  var w = 0
+7	}
+8	
+9	func main() {
+10	  run()
+11	}
+-- want sample.swift --
+import Foundation
+
+struct Point {
+  var both = 0
+  var z = 0
+  var w = 0
+}
+
+func main() {
+  run()
+}

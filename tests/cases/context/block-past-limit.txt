@@ -1,0 +1,10 @@
++block prints a line alone when its block is past the limit.
+-- sh --
+mkdir -p blocks
+{ echo 'func long() {'; for number in $(seq 1 45); do echo "  step$number()"; done; printf '%s\n' '  if ready {' '    target()' '  }' '}'; } > blocks/long.swift
+-- call --
+@@ find blocks/long.swift +block
+step5()
+-- reply --
+== blocks/long.swift
+6	  step5()

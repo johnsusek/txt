@@ -1,0 +1,11 @@
+A find +N whose text is made of spaces prints the match and its context.
+-- file spaces/one.txt --
+a  b
+c
+-- call --
+@@ find spaces/one.txt +1
+ 
+-- reply --
+== spaces/one.txt
+1	a  b
+2	c

@@ -1,0 +1,12 @@
+$+ on a file without a final line break adds its line without one.
+-- file append2.txt hex --
+61
+-- call --
+@@ append2.txt $+
+z
+-- reply --
+append2.txt:
+1	a
+2	z
+-- want append2.txt hex --
+610a7a

@@ -1,0 +1,8 @@
+A read leaves out the byte order mark.
+-- file bom.txt hex --
+efbbbf696d706f727420780a620a
+-- call --
+@@ read bom.txt
+-- reply --
+1	import x
+2	b

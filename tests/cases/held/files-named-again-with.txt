@@ -1,0 +1,25 @@
+Files named again and with take edits by number.
+-- file again --
+a
+-- file with --
+b
+-- call --
+@@ read again
+@@ read with
+@@ again 1 a
+A
+@@ with 1 b
+B
+-- reply --
+== again
+1	a
+== with
+1	b
+again:
+1	A
+with:
+1	B
+-- want again --
+A
+-- want with --
+B

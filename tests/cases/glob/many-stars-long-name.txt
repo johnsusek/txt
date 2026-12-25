@@ -1,0 +1,8 @@
+Many stars over a name of 200 characters match when the name fits.
+-- sh --
+mkdir -p stars
+printf 'x\n' > "stars/$(printf 'a%.0s' {1..200})"
+-- call --
+@@ find stars/*a*a*a*a*a*a*a*a*
+-- reply --
+== stars/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (1 line)

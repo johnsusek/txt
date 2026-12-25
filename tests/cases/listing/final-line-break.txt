@@ -1,0 +1,21 @@
+A find with no text and a final line break lists files the same as one without it.
+-- file listed/one.txt --
+a
+b
+-- file listed/two.txt hex --
+78
+-- file listed/three.bin hex --
+62696e00617279
+-- call --
+@@ find listed
+-- reply --
+== listed/one.txt (2 lines)
+== listed/three.bin (binary)
+== listed/two.txt (1 line)
+-- call --
+@@ find listed
+
+-- reply --
+== listed/one.txt (2 lines)
+== listed/three.bin (binary)
+== listed/two.txt (1 line)

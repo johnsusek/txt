@@ -1,0 +1,15 @@
+A read and a write of one file in one call are refused, since the read has to come in an earlier call.
+-- file same.txt --
+a
+b
+-- call --
+@@ read same.txt
+@@ write same.txt
+c
+-- error --
+1	a
+2	b
+same.txt: read all of it in an earlier call before writing over it
+-- want same.txt --
+a
+b

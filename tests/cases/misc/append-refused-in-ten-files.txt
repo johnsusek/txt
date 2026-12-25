@@ -1,0 +1,35 @@
+A % $+ refused in ten files that are gone names the last, with no :~ hint.
+-- sh --
+mkdir -p gone
+for number in $(seq -w 1 11); do printf 'a\n' > "gone/$number.txt"; done
+-- call --
+@@ find gone
+-- reply --
+== gone/01.txt (1 line)
+== gone/02.txt (1 line)
+== gone/03.txt (1 line)
+== gone/04.txt (1 line)
+== gone/05.txt (1 line)
+== gone/06.txt (1 line)
+== gone/07.txt (1 line)
+== gone/08.txt (1 line)
+== gone/09.txt (1 line)
+== gone/10.txt (1 line)
+== gone/11.txt (1 line)
+-- sh --
+rm gone/0*.txt gone/10.txt
+-- call --
+@@ % $+
+z
+-- error --
+% is find in gone: 11 files
+gone/01.txt: cannot read
+gone/02.txt: cannot read
+gone/03.txt: cannot read
+gone/04.txt: cannot read
+gone/05.txt: cannot read
+gone/06.txt: cannot read
+gone/07.txt: cannot read
+gone/08.txt: cannot read
+gone/09.txt: cannot read
+gone/10.txt: cannot read

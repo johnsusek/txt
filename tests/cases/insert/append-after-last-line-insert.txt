@@ -1,0 +1,25 @@
+$+ goes after an N+ of the last line in the same call.
+-- file ends.txt --
+one
+two
+-- call --
+@@ read ends.txt
+-- reply --
+1	one
+2	two
+-- call --
+@@ ends.txt $+
+END
+@@ 2+ two
+MID
+-- reply --
+ends.txt:
+1	one
+2	two
+3	MID
+4	END
+-- want ends.txt --
+one
+two
+MID
+END

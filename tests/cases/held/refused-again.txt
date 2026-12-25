@@ -1,0 +1,43 @@
+A refused again holds what passed.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ hold.txt swap
+one
+@@ with
+ONE
+@@ swap
+tw0
+@@ with
+TWO
+@@ swap
+thr3e
+@@ with
+THREE
+-- error --
+hold.txt: no line holds "tw0", swap's one line
+hold.txt: no line holds "thr3e", swap's one line
+nothing edited; 1 of 3 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ again
+@@ hold.txt swap
+two
+@@ with
+TWO
+@@ swap
+thr3e
+@@ with
+THREE
+-- error --
+hold.txt: no line holds "thr3e", swap's one line
+nothing edited; 2 of 3 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- want hold.txt --
+one
+two
+three
+four
+five

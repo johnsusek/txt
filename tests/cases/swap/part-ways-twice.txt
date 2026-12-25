@@ -1,0 +1,17 @@
+A swap whose lines part ways in two places names the first.
+-- file ties.txt --
+a
+b
+x
+a
+b
+y
+-- call --
+@@ ties.txt swap
+a
+b
+c
+@@ with
+X
+-- error --
+ties.txt: swap matches 2 of its 3 lines from line 1, then line 3 is "x" where it has "c"

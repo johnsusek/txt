@@ -1,0 +1,23 @@
+A Markdown outline of a range takes its two levels from the headings in the range.
+-- file guide.md --
+# Title
+
+Text.
+
+## Fees
+
+```
+# not a heading
+```
+
+### Late fees
+
+#hashtag
+
+## Refunds
+-- call --
+@@ read guide.md 2-14 outline
+-- reply --
+5	## Fees
+11	### Late fees
+15 lines

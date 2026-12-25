@@ -1,0 +1,19 @@
+A file named swap takes an edit by number.
+-- file swap --
+a
+b
+-- call --
+@@ read swap
+-- reply --
+1	a
+2	b
+-- call --
+@@ swap 1 a
+A
+-- reply --
+swap:
+1	A
+2	b
+-- want swap --
+A
+b

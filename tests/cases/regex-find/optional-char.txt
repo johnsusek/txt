@@ -1,0 +1,11 @@
+A find/ needs no character a quantifier makes optional.
+-- file dots.txt --
+é
+ab
+caf
+-- call --
+@@ find/ dots.txt
+café?
+-- reply --
+== dots.txt
+3	caf

@@ -1,0 +1,409 @@
+A find over more files than it prints gives the first ones in their order and counts the rest.
+-- sh --
+mkdir -p crowd
+for number in $(seq 1 400); do printf 'x %s\n' "$number" > "crowd/$number.txt"; done
+-- call --
+@@ find crowd
+x
+-- reply --
+== crowd/1.txt
+1	x 1
+== crowd/10.txt
+1	x 10
+== crowd/100.txt
+1	x 100
+== crowd/101.txt
+1	x 101
+== crowd/102.txt
+1	x 102
+== crowd/103.txt
+1	x 103
+== crowd/104.txt
+1	x 104
+== crowd/105.txt
+1	x 105
+== crowd/106.txt
+1	x 106
+== crowd/107.txt
+1	x 107
+== crowd/108.txt
+1	x 108
+== crowd/109.txt
+1	x 109
+== crowd/11.txt
+1	x 11
+== crowd/110.txt
+1	x 110
+== crowd/111.txt
+1	x 111
+== crowd/112.txt
+1	x 112
+== crowd/113.txt
+1	x 113
+== crowd/114.txt
+1	x 114
+== crowd/115.txt
+1	x 115
+== crowd/116.txt
+1	x 116
+== crowd/117.txt
+1	x 117
+== crowd/118.txt
+1	x 118
+== crowd/119.txt
+1	x 119
+== crowd/12.txt
+1	x 12
+== crowd/120.txt
+1	x 120
+== crowd/121.txt
+1	x 121
+== crowd/122.txt
+1	x 122
+== crowd/123.txt
+1	x 123
+== crowd/124.txt
+1	x 124
+== crowd/125.txt
+1	x 125
+== crowd/126.txt
+1	x 126
+== crowd/127.txt
+1	x 127
+== crowd/128.txt
+1	x 128
+== crowd/129.txt
+1	x 129
+== crowd/13.txt
+1	x 13
+== crowd/130.txt
+1	x 130
+== crowd/131.txt
+1	x 131
+== crowd/132.txt
+1	x 132
+== crowd/133.txt
+1	x 133
+== crowd/134.txt
+1	x 134
+== crowd/135.txt
+1	x 135
+== crowd/136.txt
+1	x 136
+== crowd/137.txt
+1	x 137
+== crowd/138.txt
+1	x 138
+== crowd/139.txt
+1	x 139
+== crowd/14.txt
+1	x 14
+== crowd/140.txt
+1	x 140
+== crowd/141.txt
+1	x 141
+== crowd/142.txt
+1	x 142
+== crowd/143.txt
+1	x 143
+== crowd/144.txt
+1	x 144
+== crowd/145.txt
+1	x 145
+== crowd/146.txt
+1	x 146
+== crowd/147.txt
+1	x 147
+== crowd/148.txt
+1	x 148
+== crowd/149.txt
+1	x 149
+== crowd/15.txt
+1	x 15
+== crowd/150.txt
+1	x 150
+== crowd/151.txt
+1	x 151
+== crowd/152.txt
+1	x 152
+== crowd/153.txt
+1	x 153
+== crowd/154.txt
+1	x 154
+== crowd/155.txt
+1	x 155
+== crowd/156.txt
+1	x 156
+== crowd/157.txt
+1	x 157
+== crowd/158.txt
+1	x 158
+== crowd/159.txt
+1	x 159
+== crowd/16.txt
+1	x 16
+== crowd/160.txt
+1	x 160
+== crowd/161.txt
+1	x 161
+== crowd/162.txt
+1	x 162
+== crowd/163.txt
+1	x 163
+== crowd/164.txt
+1	x 164
+== crowd/165.txt
+1	x 165
+== crowd/166.txt
+1	x 166
+== crowd/167.txt
+1	x 167
+== crowd/168.txt
+1	x 168
+== crowd/169.txt
+1	x 169
+== crowd/17.txt
+1	x 17
+== crowd/170.txt
+1	x 170
+== crowd/171.txt
+1	x 171
+== crowd/172.txt
+1	x 172
+== crowd/173.txt
+1	x 173
+== crowd/174.txt
+1	x 174
+== crowd/175.txt
+1	x 175
+== crowd/176.txt
+1	x 176
+== crowd/177.txt
+1	x 177
+== crowd/178.txt
+1	x 178
+== crowd/179.txt
+1	x 179
+== crowd/18.txt
+1	x 18
+== crowd/180.txt
+1	x 180
+== crowd/181.txt
+1	x 181
+== crowd/182.txt
+1	x 182
+== crowd/183.txt
+1	x 183
+== crowd/184.txt
+1	x 184
+== crowd/185.txt
+1	x 185
+== crowd/186.txt
+1	x 186
+== crowd/187.txt
+1	x 187
+== crowd/188.txt
+1	x 188
+== crowd/189.txt
+1	x 189
+== crowd/19.txt
+1	x 19
+== crowd/190.txt
+1	x 190
+== crowd/191.txt
+1	x 191
+== crowd/192.txt
+1	x 192
+== crowd/193.txt
+1	x 193
+== crowd/194.txt
+1	x 194
+== crowd/195.txt
+1	x 195
+== crowd/196.txt
+1	x 196
+== crowd/197.txt
+1	x 197
+== crowd/198.txt
+1	x 198
+== crowd/199.txt
+1	x 199
+== crowd/2.txt
+1	x 2
+== crowd/20.txt
+1	x 20
+== crowd/200.txt
+1	x 200
+== crowd/201.txt
+1	x 201
+== crowd/202.txt
+1	x 202
+== crowd/203.txt
+1	x 203
+== crowd/204.txt
+1	x 204
+== crowd/205.txt
+1	x 205
+== crowd/206.txt
+1	x 206
+== crowd/207.txt
+1	x 207
+== crowd/208.txt
+1	x 208
+== crowd/209.txt
+1	x 209
+== crowd/21.txt
+1	x 21
+== crowd/210.txt
+1	x 210
+== crowd/211.txt
+1	x 211
+== crowd/212.txt
+1	x 212
+== crowd/213.txt
+1	x 213
+== crowd/214.txt
+1	x 214
+== crowd/215.txt
+1	x 215
+== crowd/216.txt
+1	x 216
+== crowd/217.txt
+1	x 217
+== crowd/218.txt
+1	x 218
+== crowd/219.txt
+1	x 219
+== crowd/22.txt
+1	x 22
+== crowd/220.txt
+1	x 220
+== crowd/221.txt
+1	x 221
+== crowd/222.txt
+1	x 222
+== crowd/223.txt
+1	x 223
+== crowd/224.txt
+1	x 224
+== crowd/225.txt
+1	x 225
+== crowd/226.txt
+1	x 226
+== crowd/227.txt
+1	x 227
+== crowd/228.txt
+1	x 228
+== crowd/229.txt
+1	x 229
+== crowd/23.txt
+1	x 23
+== crowd/230.txt
+1	x 230
+== crowd/231.txt
+1	x 231
+== crowd/232.txt
+1	x 232
+== crowd/233.txt
+1	x 233
+== crowd/234.txt
+1	x 234
+== crowd/235.txt
+1	x 235
+== crowd/236.txt
+1	x 236
+== crowd/237.txt
+1	x 237
+== crowd/238.txt
+1	x 238
+== crowd/239.txt
+1	x 239
+== crowd/24.txt
+1	x 24
+== crowd/240.txt
+1	x 240
+== crowd/241.txt
+1	x 241
+== crowd/242.txt
+1	x 242
+== crowd/243.txt
+1	x 243
+== crowd/244.txt
+1	x 244
+== crowd/245.txt
+1	x 245
+== crowd/246.txt
+1	x 246
+== crowd/247.txt
+1	x 247
+== crowd/248.txt
+1	x 248
+== crowd/249.txt
+1	x 249
+== crowd/25.txt
+1	x 25
+== crowd/250.txt
+1	x 250
+== crowd/251.txt
+1	x 251
+== crowd/252.txt
+1	x 252
+== crowd/253.txt
+1	x 253
+== crowd/254.txt
+1	x 254
+== crowd/255.txt
+1	x 255
+== crowd/256.txt
+1	x 256
+== crowd/257.txt
+1	x 257
+== crowd/258.txt
+1	x 258
+== crowd/259.txt
+1	x 259
+== crowd/26.txt
+1	x 26
+== crowd/260.txt
+1	x 260
+== crowd/261.txt
+1	x 261
+== crowd/262.txt
+1	x 262
+== crowd/263.txt
+1	x 263
+== crowd/264.txt
+1	x 264
+== crowd/265.txt
+1	x 265
+== crowd/266.txt
+1	x 266
+== crowd/267.txt
+1	x 267
+== crowd/268.txt
+1	x 268
+== crowd/269.txt
+1	x 269
+== crowd/27.txt
+1	x 27
+== crowd/270.txt
+1	x 270
+== crowd/271.txt
+1	x 271
+== crowd/272.txt
+1	x 272
+== crowd/273.txt
+1	x 273
+== crowd/274.txt
+1	x 274
+== crowd/275.txt
+1	x 275
+== crowd/276.txt
+1	x 276
+== crowd/277.txt
+1	x 277
+== crowd/278.txt
+1	x 278
+== crowd/279.txt
+1	x 279
+... 200 more lines in 200 files

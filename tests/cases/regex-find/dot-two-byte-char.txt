@@ -1,0 +1,11 @@
+A find/ dot takes a character of two bytes.
+-- file dots.txt --
+é
+ab
+caf
+-- call --
+@@ find/ dots.txt
+^.$
+-- reply --
+== dots.txt
+1	é

@@ -1,0 +1,11 @@
+A find says how many binary files it skipped.
+-- file mixed/data.bin hex --
+616263006465660a6162630a
+-- file mixed/text.txt --
+xyz
+-- call --
+@@ find mixed
+abc
+-- reply --
+no line holds "abc"
+1 binary file skipped

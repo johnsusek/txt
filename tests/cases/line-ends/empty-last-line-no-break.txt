@@ -1,0 +1,21 @@
+Emptying the last line of a file with no final line break keeps the line, now empty.
+-- file open.txt hex --
+610a42
+-- call --
+@@ read open.txt
+-- reply --
+1	a
+2	B
+-- call --
+@@ open.txt *~
+B
+
+-- reply --
+open.txt: 1 swapped
+-- want open.txt hex --
+610a0a
+-- call --
+@@ read open.txt
+-- reply --
+1	a
+2	

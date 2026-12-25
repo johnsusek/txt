@@ -1,0 +1,24 @@
+A Markdown outline prints headings at two levels, skipping code blocks and hashtags.
+-- file guide.md --
+# Title
+
+Text.
+
+## Fees
+
+```
+# not a heading
+```
+
+### Late fees
+
+#hashtag
+
+## Refunds
+-- call --
+@@ read guide.md outline
+-- reply --
+1	# Title
+5	## Fees
+15	## Refunds
+15 lines

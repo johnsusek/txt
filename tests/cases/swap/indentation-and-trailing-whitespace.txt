@@ -1,0 +1,12 @@
+A swap whose middle line has other indentation and trailing whitespace names both.
+-- sh --
+printf '%s\n' 'func c() {' '  let x = 1 ' '  return x' > trailing.swift
+-- call --
+@@ trailing.swift swap
+func c() {
+	let x = 1
+  return x
+@@ with
+none
+-- error --
+trailing.swift: swap matches 1 of its 3 lines from line 1, then line 2 has other indentation and trailing whitespace

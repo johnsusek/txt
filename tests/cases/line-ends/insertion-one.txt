@@ -1,0 +1,24 @@
+An insertion whose spec ends in a line break inserts a blank last line.
+-- file tail.txt --
+a
+b
+-- call --
+@@ read tail.txt
+-- reply --
+1	a
+2	b
+-- call --
+@@ tail.txt 2+
+c
+
+-- reply --
+tail.txt:
+1	a
+2	b
+3	c
+4	
+-- want tail.txt --
+a
+b
+c
+

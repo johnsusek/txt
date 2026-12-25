@@ -1,0 +1,9 @@
+A file named outline is outlined when outline follows its name.
+-- file outline --
+first:
+  second
+-- call --
+@@ read outline outline
+-- reply --
+1	first:
+2 lines

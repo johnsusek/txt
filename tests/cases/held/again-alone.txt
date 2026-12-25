@@ -1,0 +1,32 @@
+Again with nothing after it runs the held edits.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ missing.txt swap
+x
+@@ with
+y
+@@ hold.txt swap
+one
+@@ with
+ONE
+-- error --
+missing.txt: cannot read
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ again
+-- reply --
+hold.txt:
+1	ONE
+2	two
+3	three
+-- want hold.txt --
+ONE
+two
+three
+four
+five

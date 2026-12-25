@@ -1,0 +1,13 @@
+A line regex that takes too many steps is refused.
+-- file slow.txt --
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+ab
+-- call --
+@@ slow.txt 1~/
+(a|a)*b
+X
+-- error --
+slow.txt: 1~/ regex failed: too many steps
+-- want slow.txt --
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+ab

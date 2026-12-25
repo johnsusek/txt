@@ -1,0 +1,17 @@
+Lines written through a linked folder count as read.
+-- dir actual --
+-- sh --
+ln -s actual alias
+-- call --
+@@ write alias/new.txt
+one
+-- reply --
+ok
+-- call --
+@@ alias/new.txt 1 one
+uno
+-- reply --
+alias/new.txt:
+1	uno
+-- want actual/new.txt --
+uno

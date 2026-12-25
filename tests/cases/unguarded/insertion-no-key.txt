@@ -1,0 +1,11 @@
+An insertion without a guard or a key asks for the key.
+-- file loose.txt --
+a
+b
+c
+d
+-- call as none --
+@@ loose.txt 2+
+x
+-- error --
+loose.txt: 2+ needs your key, which a read or find prints

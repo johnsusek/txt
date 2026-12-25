@@ -1,0 +1,32 @@
+A header with no path after a read edits the file read, not the one edited before it.
+-- file first.txt --
+one
+two
+-- file second.txt --
+one
+two
+-- call --
+@@ first.txt swap
+one
+@@ with
+ONE
+@@ read second.txt
+@@ swap
+two
+@@ with
+TWO
+-- reply --
+1	one
+2	two
+first.txt:
+1	ONE
+2	two
+second.txt:
+1	one
+2	TWO
+-- want first.txt --
+ONE
+two
+-- want second.txt --
+one
+TWO

@@ -1,0 +1,22 @@
+A report after 0+ and a replace of line 1 starts from line 2.
+-- file moves.txt --
+l1
+l2
+l3
+-- call --
+@@ read moves.txt
+-- reply --
+1	l1
+2	l2
+3	l3
+-- call --
+@@ moves.txt 0+
+T
+@@ 1 l1
+Y
+-- reply --
+moves.txt: +1 from 2
+1	T
+2	Y
+3	l2
+4	l3

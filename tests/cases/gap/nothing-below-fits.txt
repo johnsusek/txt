@@ -1,0 +1,17 @@
+A gap whose lines below fit nowhere names where the lines above are.
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift swap
+func b() {
+@@ ...
+nothing
+-- error --
+gap.swift: swap's lines above @@ ... are at line 6, and nothing below fits the lines under it, the first of which is "nothing"

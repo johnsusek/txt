@@ -1,0 +1,39 @@
+Lines another key moved have to be read again.
+-- file braces.txt --
+{
+x
+}
+y
+}
+-- call --
+@@ read braces.txt
+-- reply --
+1	{
+2	x
+3	}
+4	y
+5	}
+-- call as other --
+@@ braces.txt 1+ {
+n1
+n2
+-- reply --
+braces.txt: +2 from 2
+1	{
+2	n1
+3	n2
+4	x
+5	}
+-- call --
+@@ braces.txt 5 }
+} // end
+-- error --
+braces.txt:5 has to be read again: line 2 changed since it was read
+-- want braces.txt --
+{
+n1
+n2
+x
+}
+y
+}

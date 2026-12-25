@@ -1,0 +1,12 @@
+A write over a file without a key is refused.
+-- file unread.txt --
+a
+b
+-- call as none --
+@@ write unread.txt
+c
+-- error --
+unread.txt: writing over a file needs your key, which a read or find prints
+-- want unread.txt --
+a
+b

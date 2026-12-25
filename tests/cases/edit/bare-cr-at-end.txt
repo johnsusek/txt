@@ -1,0 +1,11 @@
+A CR at the end of a file with no final newline is kept.
+-- file bare.txt hex --
+610d0a620d
+-- call --
+@@ bare.txt *~
+a
+A
+-- reply --
+bare.txt: 1 swapped
+-- want bare.txt hex --
+410d0a620d

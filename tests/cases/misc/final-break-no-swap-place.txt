@@ -1,0 +1,19 @@
+A final line break after a swap's lines picks no place for it when they are there twice.
+-- file twice.txt --
+foo
+x
+foo
+
+y
+-- call --
+@@ twice.txt swap
+foo
+
+-- error --
+twice.txt: swap's lines are there 2 times, first at lines 1 and 3; give more text so that only one place has it
+-- want twice.txt --
+foo
+x
+foo
+
+y

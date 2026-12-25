@@ -1,0 +1,11 @@
+A name two branches share stands for the group that took part.
+-- file branches.txt --
+b ax
+-- call --
+@@ branches.txt *~/
+(?<n>a)x|(?<n>b)
+[$<n>]
+-- reply --
+branches.txt: 2 swapped
+-- want branches.txt --
+[b] [a]

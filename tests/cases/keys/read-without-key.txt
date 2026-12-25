@@ -1,0 +1,12 @@
+A read without a key prints a new key before the lines.
+-- file shared.txt --
+one
+two
+three
+-- call as none --
+@@ read shared.txt
+-- reply --
+key KEY
+1	one
+2	two
+3	three

@@ -1,0 +1,38 @@
+An edit made without a key leaves a key that read the line to read it again.
+-- file braces.txt --
+{
+n1
+n2
+x
+} // end
+y
+}
+-- call --
+@@ read braces.txt
+-- reply --
+1	{
+2	n1
+3	n2
+4	x
+5	} // end
+6	y
+7	}
+-- call as none --
+@@ braces.txt 4~
+x
+z
+-- reply --
+ok
+-- call --
+@@ braces.txt 5 }
+}
+-- error --
+braces.txt:5 has to be read again: line 4 changed since it was read
+-- want braces.txt --
+{
+n1
+n2
+z
+} // end
+y
+}

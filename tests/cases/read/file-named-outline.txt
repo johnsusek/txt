@@ -1,0 +1,9 @@
+A file named outline is read whole.
+-- file outline --
+first:
+  second
+-- call --
+@@ read outline
+-- reply --
+1	first:
+2	  second

@@ -1,0 +1,16 @@
+A find with +1 prints a line on each side of a match.
+-- file around.txt --
+one
+two
+three
+four
+five
+six
+-- call --
+@@ find around.txt +1
+three
+-- reply --
+== around.txt
+2	two
+3	three
+4	four

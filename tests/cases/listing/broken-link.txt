@@ -1,0 +1,49 @@
+A find walks past a link that leads nowhere and still lists every file.
+-- sh --
+mkdir -p linked
+for number in $(seq 1 40); do printf 'x\n' > "linked/$number.txt"; done
+ln -s nowhere linked/broken
+ln -s nowhere linked/0
+-- call --
+@@ find linked
+-- reply --
+== linked/1.txt (1 line)
+== linked/10.txt (1 line)
+== linked/11.txt (1 line)
+== linked/12.txt (1 line)
+== linked/13.txt (1 line)
+== linked/14.txt (1 line)
+== linked/15.txt (1 line)
+== linked/16.txt (1 line)
+== linked/17.txt (1 line)
+== linked/18.txt (1 line)
+== linked/19.txt (1 line)
+== linked/2.txt (1 line)
+== linked/20.txt (1 line)
+== linked/21.txt (1 line)
+== linked/22.txt (1 line)
+== linked/23.txt (1 line)
+== linked/24.txt (1 line)
+== linked/25.txt (1 line)
+== linked/26.txt (1 line)
+== linked/27.txt (1 line)
+== linked/28.txt (1 line)
+== linked/29.txt (1 line)
+== linked/3.txt (1 line)
+== linked/30.txt (1 line)
+== linked/31.txt (1 line)
+== linked/32.txt (1 line)
+== linked/33.txt (1 line)
+== linked/34.txt (1 line)
+== linked/35.txt (1 line)
+== linked/36.txt (1 line)
+== linked/37.txt (1 line)
+== linked/38.txt (1 line)
+== linked/39.txt (1 line)
+== linked/4.txt (1 line)
+== linked/40.txt (1 line)
+== linked/5.txt (1 line)
+== linked/6.txt (1 line)
+== linked/7.txt (1 line)
+== linked/8.txt (1 line)
+== linked/9.txt (1 line)

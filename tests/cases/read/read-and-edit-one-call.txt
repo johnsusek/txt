@@ -1,0 +1,27 @@
+A read and an edit in one call print the read and make the edit.
+-- file found.txt --
+alpha
+BETA
+gamma
+-- call --
+@@ read found.txt
+-- reply --
+1	alpha
+2	BETA
+3	gamma
+-- call --
+@@ read found.txt
+@@ found.txt 1 alpha
+first
+-- reply --
+1	alpha
+2	BETA
+3	gamma
+found.txt:
+1	first
+2	BETA
+3	gamma
+-- want found.txt --
+first
+BETA
+gamma

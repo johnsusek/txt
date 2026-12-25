@@ -1,0 +1,17 @@
+A Markdown outline skips a heading inside a fence nested in a longer one.
+-- file fences.md --
+# Title
+````
+```
+# not a heading
+```
+````
+   ## Indented
+## Real
+-- call --
+@@ read fences.md outline
+-- reply --
+1	# Title
+7	   ## Indented
+8	## Real
+8 lines

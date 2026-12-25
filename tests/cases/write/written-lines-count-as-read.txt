@@ -1,0 +1,17 @@
+Lines a write made count as read.
+-- call --
+@@ write made/new.txt
+one
+\@@ two
+-- reply --
+ok
+-- call --
+@@ made/new.txt 1 one
+uno
+-- reply --
+made/new.txt:
+1	uno
+2	@@ two
+-- want made/new.txt --
+uno
+@@ two

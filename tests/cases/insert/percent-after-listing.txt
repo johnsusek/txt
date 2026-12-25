@@ -1,0 +1,41 @@
+% 0+ and % $+ after a listing add a line at the top and bottom of every listed file.
+-- file ends/1.txt --
+a
+-- file ends/2.txt --
+b
+-- file ends/3.txt --
+c
+-- call --
+@@ find ends
+@@ % 0+
+// top
+@@ % $+
+// end
+-- reply --
+== ends/1.txt (1 line)
+== ends/2.txt (1 line)
+== ends/3.txt (1 line)
+ends/1.txt: +1 from 1
+1	// top
+2	a
+3	// end
+ends/2.txt: +1 from 1
+1	// top
+2	b
+3	// end
+ends/3.txt: +1 from 1
+1	// top
+2	c
+3	// end
+-- want ends/1.txt --
+// top
+a
+// end
+-- want ends/2.txt --
+// top
+b
+// end
+-- want ends/3.txt --
+// top
+c
+// end

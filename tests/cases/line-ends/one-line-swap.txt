@@ -1,0 +1,26 @@
+A one-line swap by number ignores the line break at the end of its spec.
+-- file tail.txt --
+a
+b
+c
+-- call --
+@@ tail.txt swap
+b
+@@ with
+
+-- reply --
+tail.txt:
+1	a
+2	
+3	c
+-- call --
+@@ tail.txt 1~
+a
+A
+
+-- reply --
+ok
+-- want tail.txt --
+A
+
+c

@@ -1,0 +1,28 @@
+% after its find was used is refused.
+-- file calls/one.swift --
+let a = old(1)
+let b = keep(2)
+-- file calls/two.swift --
+let c = old(3)
+-- file calls/other.txt --
+unrelated
+-- call --
+@@ find calls
+old(
+-- reply --
+== calls/one.swift
+1	let a = old(1)
+== calls/two.swift
+1	let c = old(3)
+-- call --
+@@ % :~
+old
+new
+-- reply --
+% is find "old(" in calls: 2 lines in 2 files
+-- call --
+@@ % *~
+new
+newer
+-- error --
+% needs a find before it, in this call or an earlier one under your key; the last one was used

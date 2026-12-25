@@ -1,0 +1,19 @@
+Mixed line endings are kept on the lines an edit leaves alone.
+-- file mixed.txt hex --
+610d0a620a630a
+-- call --
+@@ read mixed.txt
+-- reply --
+1	a
+2	b
+3	c
+-- call --
+@@ mixed.txt 3 c
+C
+-- reply --
+mixed.txt:
+1	a
+2	b
+3	C
+-- want mixed.txt hex --
+610d0a620a430a

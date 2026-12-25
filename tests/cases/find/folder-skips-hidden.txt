@@ -1,0 +1,22 @@
+A find in a folder skips hidden folders.
+-- file tree/src/one.swift --
+let a = old(1)
+let b = keep(2)
+let c = old(3)
+-- file tree/src/deep/two.swift --
+old() here
+-- file tree/.hidden/three.swift --
+old() hidden
+-- file tree/src/notes.md --
+old() text
+-- call --
+@@ find tree
+old(
+-- reply --
+== tree/src/deep/two.swift
+1	old() here
+== tree/src/notes.md
+1	old() text
+== tree/src/one.swift
+1	let a = old(1)
+3	let c = old(3)

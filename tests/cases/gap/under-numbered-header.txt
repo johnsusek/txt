@@ -1,0 +1,17 @@
+A gap under a numbered header is refused.
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift 1
+a
+@@ ...
+b
+-- error --
+block 1 line 3: @@ ... goes between the lines of a swap

@@ -1,0 +1,19 @@
+A % :~ block swaps on the lines the find before it found.
+-- file tree/src/one.swift --
+let a = old(1)
+let b = keep(2)
+let c = old(3)
+-- call --
+@@ find tree/src/one.swift
+old(
+@@ % :~
+old(
+new(
+-- reply --
+== tree/src/one.swift
+1	let a = old(1)
+3	let c = old(3)
+-- want tree/src/one.swift --
+let a = new(1)
+let b = keep(2)
+let c = new(3)

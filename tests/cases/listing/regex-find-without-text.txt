@@ -1,0 +1,8 @@
+A find/ with no text is refused.
+-- file listed/one.txt --
+a
+b
+-- call --
+@@ find/ listed
+-- error --
+block 1 line 1: find takes its text on the one line after it

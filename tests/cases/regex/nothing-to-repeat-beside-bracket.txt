@@ -1,0 +1,8 @@
+Nothing to repeat beside a ] gets no u flag hint.
+-- file edge.txt --
+a
+-- call --
+@@ find/ edge.txt
+*]
+-- error --
+block 1 line 1: find has a bad regex: nothing to repeat

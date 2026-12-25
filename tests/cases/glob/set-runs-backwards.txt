@@ -1,0 +1,8 @@
+A find with a set that runs backwards is a bad pattern.
+-- file tree/src/one.swift --
+let a = old(1)
+-- call --
+@@ find tree/[z-a]*
+old
+-- error --
+tree/[z-a]*: bad pattern

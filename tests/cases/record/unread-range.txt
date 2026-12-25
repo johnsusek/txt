@@ -1,0 +1,11 @@
+A range edit on lines never read is refused.
+-- file fresh.txt --
+a
+b
+c
+d
+-- call --
+@@ fresh.txt 2-3 b ... c
+x
+-- error --
+fresh.txt:2 was not read

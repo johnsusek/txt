@@ -1,0 +1,9 @@
+A find in a folder whose name reads as a pattern.
+-- file routes/[id]/page.swift --
+old() route
+-- call --
+@@ find routes/[id]
+old(
+-- reply --
+== routes/[id]/page.swift
+1	old() route

@@ -1,0 +1,16 @@
+A find with no match says so.
+-- file tree/src/one.swift --
+let a = old(1)
+let b = keep(2)
+let c = old(3)
+-- file tree/src/deep/two.swift --
+old() here
+-- file tree/.hidden/three.swift --
+old() hidden
+-- file tree/src/notes.md --
+old() text
+-- call --
+@@ find tree
+nowhere
+-- reply --
+no line holds "nowhere"

@@ -1,0 +1,6 @@
+A find/ without a place to look is refused.
+-- call --
+@@ find/
+Point
+-- error --
+block 1 line 1: find needs a place to look

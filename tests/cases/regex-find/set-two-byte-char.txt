@@ -1,0 +1,24 @@
+A regex set holds a character of two bytes.
+-- file accents.txt --
+café
+😀!
+é
+caf
+-- call --
+@@ read accents.txt
+-- reply --
+1	café
+2	😀!
+3	é
+4	caf
+-- call --
+@@ accents.txt *~/
+[é]
+e
+-- reply --
+accents.txt: 2 swapped
+-- want accents.txt --
+cafe
+😀!
+e
+caf

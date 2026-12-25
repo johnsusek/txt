@@ -1,0 +1,11 @@
+find/ with a regex that matches empty text prints the blank line.
+-- file blank.txt --
+a
+
+b
+-- call --
+@@ find/ blank.txt
+^\s*$
+-- reply --
+== blank.txt
+2	

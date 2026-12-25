@@ -1,0 +1,17 @@
+A bare @@ text line is refused with the way to escape it.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ find sample.swift
+@@
+-- error --
+block 1 line 2: a header needs a space after its @@, and a text line that starts with @@ is written \@@

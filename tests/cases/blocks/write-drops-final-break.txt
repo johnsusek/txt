@@ -1,0 +1,14 @@
+A write drops its block's final line break.
+-- call --
+@@ write first.txt
+one
+
+-- block --
+@@ write second.txt
+two
+-- reply --
+ok
+-- want first.txt --
+one
+-- want second.txt --
+two

@@ -1,0 +1,11 @@
+A find drops a line of spaces after its text.
+-- file spaces/one.txt --
+a  b
+c
+-- call --
+@@ find spaces/one.txt
+c
+   
+-- reply --
+== spaces/one.txt
+2	c

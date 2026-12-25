@@ -1,0 +1,8 @@
+A stale guard names the line that has it even 500 lines away.
+-- sh --
+seq 501 > far.txt
+echo target >> far.txt
+-- call --
+@@ far.txt 2 target
+-- error --
+far.txt:2 expected "target", found "2"; line 502 starts with it

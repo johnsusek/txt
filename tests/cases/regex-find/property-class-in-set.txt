@@ -1,0 +1,11 @@
+find/ takes a property class inside a set.
+-- file named.txt --
+foo(1)
+bar_baz(2)
+-- call --
+@@ find/ named.txt
+[\p{L}_][\p{L}\d_]*\(
+-- reply --
+== named.txt
+1	foo(1)
+2	bar_baz(2)

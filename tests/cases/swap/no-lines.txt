@@ -1,0 +1,16 @@
+A swap with no lines under it says what it takes.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ sample.swift swap
+-- error --
+sample.swift: swap takes the lines to find under it, then @@ with and the lines to put in their place

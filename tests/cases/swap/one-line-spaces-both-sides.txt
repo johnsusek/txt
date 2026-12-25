@@ -1,0 +1,10 @@
+A one-line swap that misses by spaces on both sides says the whitespace is around it.
+-- file spaced.txt --
+foo
+-- call --
+@@ spaced.txt swap
+ foo 
+@@ with
+X
+-- error --
+spaced.txt: no line holds "foo ", swap's one line; line 1 holds it with other whitespace around it

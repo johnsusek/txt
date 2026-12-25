@@ -1,0 +1,50 @@
+A read between the refusal and again leaves the held edits.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ hold.txt swap
+one
+@@ with
+ONE
+@@ swap
+tw0
+@@ with
+TWO
+@@ swap
+three
+@@ with
+THREE
+-- error --
+hold.txt: no line holds "tw0", swap's one line
+nothing edited; 2 of 3 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ read hold.txt
+-- reply --
+1	one
+2	two
+3	three
+4	four
+5	five
+-- call --
+@@ again
+@@ hold.txt swap
+two
+@@ with
+TWO
+-- reply --
+hold.txt:
+1	ONE
+2	TWO
+3	THREE
+4	four
+5	five
+-- want hold.txt --
+ONE
+TWO
+THREE
+four
+five

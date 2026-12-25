@@ -1,0 +1,27 @@
+A write between two edits is held as an edit of its own, and again runs it.
+-- file hold.txt --
+one
+two
+-- call --
+@@ hold.txt swap
+one
+@@ with
+ONE
+@@ write heldwrite.txt
+new
+@@ hold.txt swap
+nope
+@@ with
+z
+-- error --
+hold.txt: no line holds "nope", swap's one line
+nothing edited; 2 of 3 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- gone heldwrite.txt --
+-- call --
+@@ again
+-- reply --
+hold.txt:
+1	ONE
+2	two
+-- want heldwrite.txt --
+new

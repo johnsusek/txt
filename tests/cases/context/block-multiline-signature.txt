@@ -1,0 +1,22 @@
++block takes in a signature of several lines.
+-- file blocks/shape.cpp --
+void draw()
+{
+  line();
+}
+
+static bool walk(
+    int depth
+) {
+  return depth > 0;
+}
+-- call --
+@@ find blocks/shape.cpp +block
+return
+-- reply --
+== blocks/shape.cpp
+6	static bool walk(
+7	    int depth
+8	) {
+9	  return depth > 0;
+10	}

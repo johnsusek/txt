@@ -1,0 +1,11 @@
+An insertion without a guard after a line never read is refused.
+-- file loose.txt --
+a
+b
+c
+d
+-- call --
+@@ loose.txt 2+
+x
+-- error --
+loose.txt:2 was not read

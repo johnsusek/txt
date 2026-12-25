@@ -1,0 +1,19 @@
+A swap whose lines are there twice is refused and leaves the file alone.
+-- file twice.txt --
+a
+b
+a
+b
+-- call --
+@@ twice.txt swap
+a
+b
+@@ with
+c
+-- error --
+twice.txt: swap's lines are there 2 times, first at lines 1 and 3; give more lines so that only one place has them
+-- want twice.txt --
+a
+b
+a
+b

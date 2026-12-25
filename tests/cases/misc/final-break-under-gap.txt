@@ -1,0 +1,25 @@
+A final line break under @@ ... takes the nearest end.
+-- file gap.txt --
+a
+b
+end
+c
+end
+
+z
+-- call --
+@@ gap.txt swap
+a
+@@ ...
+end
+
+-- reply --
+gap.txt: -3 from 4
+gap.txt: @@ ... took line 2
+1	c
+2	end
+-- want gap.txt --
+c
+end
+
+z

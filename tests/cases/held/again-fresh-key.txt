@@ -1,0 +1,5 @@
+Again under a key that holds nothing says what it follows.
+-- call as fresh --
+@@ again
+-- error --
+@@ again has no held edits: it follows a refused call under your key

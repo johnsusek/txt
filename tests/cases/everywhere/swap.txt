@@ -1,0 +1,15 @@
+A swap everywhere replaces every hit on every line and reports the count.
+-- file letters.txt --
+aXbXc
+X
+none
+-- call --
+@@ letters.txt *~
+X
+YY
+-- reply --
+letters.txt: 3 swapped
+-- want letters.txt --
+aYYbYYc
+YY
+none

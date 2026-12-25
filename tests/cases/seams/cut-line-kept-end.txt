@@ -1,0 +1,16 @@
+A cut line a swap kept the end of stays unread.
+-- sh --
+printf '%s\n' "start $(printf 'x%.0s' $(seq 1 400))" > kept.txt
+-- call --
+@@ kept.txt swap
+start
+@@ with
+begin
+-- reply --
+kept.txt:
+1	begin xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...
+-- call --
+@@ kept.txt 1 begin
+y
+-- error --
+kept.txt:1 was not read

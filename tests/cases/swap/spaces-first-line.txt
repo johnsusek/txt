@@ -1,0 +1,13 @@
+A swap whose first line is spaces, where a blank line has none, says so.
+-- file blanks.txt --
+a
+
+b
+-- call --
+@@ blanks.txt swap
+  
+b
+@@ with
+X
+-- error --
+blanks.txt: no line is "  ", the first of swap's 2; line 2 is blank with other whitespace

@@ -1,0 +1,33 @@
+A find over twelve 9 MB files that each match pauses its threads for the reply and prints the files in their order.
+-- sh --
+mkdir -p heavy
+{ yes "$(printf '%0200d' 0)" | head -n 45000; echo needle; } > heavy/01.txt
+for number in $(seq -w 2 12); do cp heavy/01.txt "heavy/$number.txt"; done
+-- call --
+@@ find heavy
+needle
+-- reply --
+== heavy/01.txt
+45001	needle
+== heavy/02.txt
+45001	needle
+== heavy/03.txt
+45001	needle
+== heavy/04.txt
+45001	needle
+== heavy/05.txt
+45001	needle
+== heavy/06.txt
+45001	needle
+== heavy/07.txt
+45001	needle
+== heavy/08.txt
+45001	needle
+== heavy/09.txt
+45001	needle
+== heavy/10.txt
+45001	needle
+== heavy/11.txt
+45001	needle
+== heavy/12.txt
+45001	needle

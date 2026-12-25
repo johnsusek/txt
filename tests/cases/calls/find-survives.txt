@@ -1,0 +1,42 @@
+A find survives an edit of another file and a failed edit.
+-- file calls/one.swift --
+let a = old(1)
+let b = keep(2)
+-- file calls/two.swift --
+let c = old(3)
+-- file calls/other.txt --
+unrelated
+-- call --
+@@ find calls
+old(
+-- reply --
+== calls/one.swift
+1	let a = old(1)
+== calls/two.swift
+1	let c = old(3)
+-- call --
+@@ calls/other.txt swap
+unrelated
+@@ with
+changed
+-- reply --
+calls/other.txt:
+1	changed
+-- call --
+@@ calls/one.swift swap
+absent
+@@ with
+x
+-- error --
+calls/one.swift: no line holds "absent", swap's one line
+-- call --
+@@ % :~
+old
+new
+-- reply --
+% is find "old(" in calls: 2 lines in 2 files
+-- want calls/one.swift --
+let a = new(1)
+let b = keep(2)
+-- want calls/two.swift --
+let c = new(3)

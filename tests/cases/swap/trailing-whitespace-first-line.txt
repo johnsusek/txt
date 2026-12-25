@@ -1,0 +1,12 @@
+A swap whose first line misses by trailing whitespace says so.
+-- file trail.txt --
+foo  
+bar
+-- call --
+@@ trail.txt swap
+foo
+bar
+@@ with
+X
+-- error --
+trail.txt: no line ends with "foo", the first of swap's 2; line 1 holds it with other trailing whitespace

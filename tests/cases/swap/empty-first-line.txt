@@ -1,0 +1,12 @@
+A swap whose first line is empty, in a file with no empty line, says so.
+-- file noblank.txt --
+a
+b
+-- call --
+@@ noblank.txt swap
+
+a
+@@ with
+X
+-- error --
+noblank.txt: no line is empty, the first of swap's 2

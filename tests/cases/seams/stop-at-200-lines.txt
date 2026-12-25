@@ -1,0 +1,630 @@
+Seams stop at 200 lines, but every file still takes its edit.
+-- sh --
+mkdir seams
+for number in $(seq -w 1 70); do printf '%s\n' a b > "seams/$number.txt"; done
+-- call --
+@@ find seams
+@@ % 0+
+top
+-- reply --
+== seams/01.txt (2 lines)
+== seams/02.txt (2 lines)
+== seams/03.txt (2 lines)
+== seams/04.txt (2 lines)
+== seams/05.txt (2 lines)
+== seams/06.txt (2 lines)
+== seams/07.txt (2 lines)
+== seams/08.txt (2 lines)
+== seams/09.txt (2 lines)
+== seams/10.txt (2 lines)
+== seams/11.txt (2 lines)
+== seams/12.txt (2 lines)
+== seams/13.txt (2 lines)
+== seams/14.txt (2 lines)
+== seams/15.txt (2 lines)
+== seams/16.txt (2 lines)
+== seams/17.txt (2 lines)
+== seams/18.txt (2 lines)
+== seams/19.txt (2 lines)
+== seams/20.txt (2 lines)
+== seams/21.txt (2 lines)
+== seams/22.txt (2 lines)
+== seams/23.txt (2 lines)
+== seams/24.txt (2 lines)
+== seams/25.txt (2 lines)
+== seams/26.txt (2 lines)
+== seams/27.txt (2 lines)
+== seams/28.txt (2 lines)
+== seams/29.txt (2 lines)
+== seams/30.txt (2 lines)
+== seams/31.txt (2 lines)
+== seams/32.txt (2 lines)
+== seams/33.txt (2 lines)
+== seams/34.txt (2 lines)
+== seams/35.txt (2 lines)
+== seams/36.txt (2 lines)
+== seams/37.txt (2 lines)
+== seams/38.txt (2 lines)
+== seams/39.txt (2 lines)
+== seams/40.txt (2 lines)
+== seams/41.txt (2 lines)
+== seams/42.txt (2 lines)
+== seams/43.txt (2 lines)
+== seams/44.txt (2 lines)
+== seams/45.txt (2 lines)
+== seams/46.txt (2 lines)
+== seams/47.txt (2 lines)
+== seams/48.txt (2 lines)
+== seams/49.txt (2 lines)
+== seams/50.txt (2 lines)
+== seams/51.txt (2 lines)
+== seams/52.txt (2 lines)
+== seams/53.txt (2 lines)
+== seams/54.txt (2 lines)
+== seams/55.txt (2 lines)
+== seams/56.txt (2 lines)
+== seams/57.txt (2 lines)
+== seams/58.txt (2 lines)
+== seams/59.txt (2 lines)
+== seams/60.txt (2 lines)
+== seams/61.txt (2 lines)
+== seams/62.txt (2 lines)
+== seams/63.txt (2 lines)
+== seams/64.txt (2 lines)
+== seams/65.txt (2 lines)
+== seams/66.txt (2 lines)
+== seams/67.txt (2 lines)
+== seams/68.txt (2 lines)
+== seams/69.txt (2 lines)
+== seams/70.txt (2 lines)
+seams/01.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/02.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/03.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/04.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/05.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/06.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/07.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/08.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/09.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/10.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/11.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/12.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/13.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/14.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/15.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/16.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/17.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/18.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/19.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/20.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/21.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/22.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/23.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/24.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/25.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/26.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/27.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/28.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/29.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/30.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/31.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/32.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/33.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/34.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/35.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/36.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/37.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/38.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/39.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/40.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/41.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/42.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/43.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/44.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/45.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/46.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/47.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/48.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/49.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/50.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/51.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/52.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/53.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/54.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/55.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/56.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/57.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/58.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/59.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/60.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/61.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/62.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/63.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/64.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/65.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/66.txt: +1 from 1
+1	top
+2	a
+3	b
+seams/67.txt: +1 from 1
+1	top
+2	a
+seams/68.txt: +1 from 1
+seams/69.txt: +1 from 1
+seams/70.txt: +1 from 1
+... 4 more edits not shown
+-- want seams/01.txt --
+top
+a
+b
+-- want seams/02.txt --
+top
+a
+b
+-- want seams/03.txt --
+top
+a
+b
+-- want seams/04.txt --
+top
+a
+b
+-- want seams/05.txt --
+top
+a
+b
+-- want seams/06.txt --
+top
+a
+b
+-- want seams/07.txt --
+top
+a
+b
+-- want seams/08.txt --
+top
+a
+b
+-- want seams/09.txt --
+top
+a
+b
+-- want seams/10.txt --
+top
+a
+b
+-- want seams/11.txt --
+top
+a
+b
+-- want seams/12.txt --
+top
+a
+b
+-- want seams/13.txt --
+top
+a
+b
+-- want seams/14.txt --
+top
+a
+b
+-- want seams/15.txt --
+top
+a
+b
+-- want seams/16.txt --
+top
+a
+b
+-- want seams/17.txt --
+top
+a
+b
+-- want seams/18.txt --
+top
+a
+b
+-- want seams/19.txt --
+top
+a
+b
+-- want seams/20.txt --
+top
+a
+b
+-- want seams/21.txt --
+top
+a
+b
+-- want seams/22.txt --
+top
+a
+b
+-- want seams/23.txt --
+top
+a
+b
+-- want seams/24.txt --
+top
+a
+b
+-- want seams/25.txt --
+top
+a
+b
+-- want seams/26.txt --
+top
+a
+b
+-- want seams/27.txt --
+top
+a
+b
+-- want seams/28.txt --
+top
+a
+b
+-- want seams/29.txt --
+top
+a
+b
+-- want seams/30.txt --
+top
+a
+b
+-- want seams/31.txt --
+top
+a
+b
+-- want seams/32.txt --
+top
+a
+b
+-- want seams/33.txt --
+top
+a
+b
+-- want seams/34.txt --
+top
+a
+b
+-- want seams/35.txt --
+top
+a
+b
+-- want seams/36.txt --
+top
+a
+b
+-- want seams/37.txt --
+top
+a
+b
+-- want seams/38.txt --
+top
+a
+b
+-- want seams/39.txt --
+top
+a
+b
+-- want seams/40.txt --
+top
+a
+b
+-- want seams/41.txt --
+top
+a
+b
+-- want seams/42.txt --
+top
+a
+b
+-- want seams/43.txt --
+top
+a
+b
+-- want seams/44.txt --
+top
+a
+b
+-- want seams/45.txt --
+top
+a
+b
+-- want seams/46.txt --
+top
+a
+b
+-- want seams/47.txt --
+top
+a
+b
+-- want seams/48.txt --
+top
+a
+b
+-- want seams/49.txt --
+top
+a
+b
+-- want seams/50.txt --
+top
+a
+b
+-- want seams/51.txt --
+top
+a
+b
+-- want seams/52.txt --
+top
+a
+b
+-- want seams/53.txt --
+top
+a
+b
+-- want seams/54.txt --
+top
+a
+b
+-- want seams/55.txt --
+top
+a
+b
+-- want seams/56.txt --
+top
+a
+b
+-- want seams/57.txt --
+top
+a
+b
+-- want seams/58.txt --
+top
+a
+b
+-- want seams/59.txt --
+top
+a
+b
+-- want seams/60.txt --
+top
+a
+b
+-- want seams/61.txt --
+top
+a
+b
+-- want seams/62.txt --
+top
+a
+b
+-- want seams/63.txt --
+top
+a
+b
+-- want seams/64.txt --
+top
+a
+b
+-- want seams/65.txt --
+top
+a
+b
+-- want seams/66.txt --
+top
+a
+b
+-- want seams/67.txt --
+top
+a
+b
+-- want seams/68.txt --
+top
+a
+b
+-- want seams/69.txt --
+top
+a
+b
+-- want seams/70.txt --
+top
+a
+b

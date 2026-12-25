@@ -1,0 +1,17 @@
+A regex replacement fills named and numbered groups, and keeps $0, $00 and a group past the last as written.
+-- file js.txt --
+a[a]c[abc]d
+x = 1, y: 2
+xa ya
+a
+-- call --
+@@ js.txt 2~/
+(?<name>\w) = (\d)
+$<name>:$2:$0:$00:$5
+-- reply --
+ok
+-- want js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y: 2
+xa ya
+a

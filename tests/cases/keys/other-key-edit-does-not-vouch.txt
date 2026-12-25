@@ -1,0 +1,34 @@
+Another key's edit does not count as read for this key.
+-- file shared.txt --
+one
+two
+three
+-- call --
+@@ read shared.txt
+-- reply --
+1	one
+2	two
+3	three
+-- call as other --
+@@ read shared.txt
+-- reply --
+1	one
+2	two
+3	three
+-- call as other --
+@@ shared.txt 2 two
+TWO
+-- reply --
+shared.txt:
+1	one
+2	TWO
+3	three
+-- call --
+@@ shared.txt 2 TWO
+mine
+-- error --
+shared.txt:2 changed since it was read
+-- want shared.txt --
+one
+TWO
+three

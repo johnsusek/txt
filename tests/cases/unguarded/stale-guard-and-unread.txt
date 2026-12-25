@@ -1,0 +1,14 @@
+A stale guard and an unread line in one call are both reported.
+-- file loose.txt --
+a
+b
+c
+d
+-- call --
+@@ loose.txt 1 nope
+x
+@@ 3
+y
+-- error --
+loose.txt:1 expected "nope", found "a"
+loose.txt:3 was not read

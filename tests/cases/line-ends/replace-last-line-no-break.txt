@@ -1,0 +1,17 @@
+Replacing the last line of a file with no final line break leaves it without one.
+-- file open.txt hex --
+610a62
+-- call --
+@@ read open.txt
+-- reply --
+1	a
+2	b
+-- call --
+@@ open.txt 2 b
+B
+-- reply --
+open.txt:
+1	a
+2	B
+-- want open.txt hex --
+610a42

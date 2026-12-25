@@ -1,0 +1,11 @@
+A swap whose first line misses by a CR says so and points to a numbered edit.
+-- file mixedcr.txt hex --
+666f6f0d0a6261720a62617a0a
+-- call --
+@@ mixedcr.txt swap
+foo
+bar
+@@ with
+X
+-- error --
+mixedcr.txt: no line ends with "foo", the first of swap's 2; line 1 holds it with a CR at its end; edit it by its number

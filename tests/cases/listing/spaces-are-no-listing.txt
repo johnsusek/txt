@@ -1,0 +1,12 @@
+A find of text made of spaces searches for it rather than listing files.
+-- file spaces/one.txt --
+a  b
+c
+-- file spaces/two.txt --
+d
+-- call --
+@@ find spaces
+  
+-- reply --
+== spaces/one.txt
+1	a  b

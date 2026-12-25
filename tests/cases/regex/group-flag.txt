@@ -1,0 +1,17 @@
+A flag on a regex group applies inside that group.
+-- file js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y0
+xa yB
+a
+-- call --
+@@ js.txt 3~/
+(?i:XA)
+C
+-- reply --
+ok
+-- want js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y0
+C yB
+a

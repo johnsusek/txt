@@ -1,0 +1,11 @@
+An error names its block and its line within that block.
+-- file blocks.swift --
+import Foundation
+-- call --
+@@ read blocks.swift
+-- block --
+@@ blocks.swift swap
+b
+@@ foo
+-- error --
+block 2 line 3: no line range, and a text line that starts with @@ is written \@@

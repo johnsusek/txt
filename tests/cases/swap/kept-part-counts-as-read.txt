@@ -1,0 +1,23 @@
+A line a swap kept part of counts as read once its seam prints it.
+-- file part.txt --
+one two
+three
+-- call --
+@@ part.txt swap
+two
+@@ with
+2
+-- reply --
+part.txt:
+1	one 2
+2	three
+-- call --
+@@ part.txt 1
+x
+-- reply --
+part.txt:
+1	x
+2	three
+-- want part.txt --
+x
+three

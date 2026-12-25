@@ -1,0 +1,18 @@
+Matches close together print each line once.
+-- file around.txt --
+one
+two
+three
+four
+five
+six
+-- call --
+@@ find around.txt +1
+o
+-- reply --
+== around.txt
+1	one
+2	two
+3	three
+4	four
+5	five

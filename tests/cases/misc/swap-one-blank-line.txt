@@ -1,0 +1,15 @@
+A swap of the one blank line a final line break makes removes it.
+-- file oneblank.txt --
+a
+
+b
+-- call --
+@@ oneblank.txt swap
+
+-- reply --
+oneblank.txt: -1 from 3
+1	a
+2	b
+-- want oneblank.txt --
+a
+b

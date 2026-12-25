@@ -1,0 +1,6 @@
+A find in a place with no files is refused.
+-- call --
+@@ find nothing/*.swift
+old
+-- error --
+nothing/*.swift matches no file

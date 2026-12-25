@@ -1,0 +1,25 @@
+A file that cannot be read refuses its edits and holds the rest.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ missing.txt swap
+x
+@@ with
+y
+@@ hold.txt swap
+one
+@@ with
+ONE
+-- error --
+missing.txt: cannot read
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- want hold.txt --
+one
+two
+three
+four
+five

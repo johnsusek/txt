@@ -1,0 +1,22 @@
+A range edit without a key is refused.
+-- file braces.txt --
+{
+n1
+n2
+x
+} // end
+y
+}
+-- call as none --
+@@ braces.txt 1 {
+open
+-- error --
+braces.txt: 1 needs your key, which a read or find prints
+-- want braces.txt --
+{
+n1
+n2
+x
+} // end
+y
+}

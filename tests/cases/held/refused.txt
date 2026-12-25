@@ -1,0 +1,29 @@
+A call with one refused edit edits nothing and holds the edits that passed.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ hold.txt swap
+one
+@@ with
+ONE
+@@ swap
+tw0
+@@ with
+TWO
+@@ swap
+three
+@@ with
+THREE
+-- error --
+hold.txt: no line holds "tw0", swap's one line
+nothing edited; 2 of 3 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- want hold.txt --
+one
+two
+three
+four
+five

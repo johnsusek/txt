@@ -1,0 +1,10 @@
+A find in a folder with a space in its name.
+-- file two words/a file.swift --
+old() spaced
+kept
+-- call --
+@@ find two words
+old(
+-- reply --
+== two words/a file.swift
+1	old() spaced

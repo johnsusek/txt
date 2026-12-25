@@ -1,0 +1,23 @@
+A swap needs no key.
+-- file braces.txt --
+{
+n1
+n2
+x
+} // end
+y
+}
+-- call as none --
+@@ braces.txt 4~
+x
+z
+-- reply --
+ok
+-- want braces.txt --
+{
+n1
+n2
+z
+} // end
+y
+}

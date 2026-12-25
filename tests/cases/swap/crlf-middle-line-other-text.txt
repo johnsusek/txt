@@ -1,0 +1,12 @@
+A swap whose middle line misses a CRLF line by more than its CR quotes the line without the CR.
+-- file middlecr.txt hex --
+610a620d0a630a
+-- call --
+@@ middlecr.txt swap
+a
+q
+c
+@@ with
+X
+-- error --
+middlecr.txt: swap matches 1 of its 3 lines from line 1, then line 2 is "b" where it has "q"

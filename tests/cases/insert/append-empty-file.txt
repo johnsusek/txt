@@ -1,0 +1,10 @@
+$+ on an empty file writes its line with a line break.
+-- file append3.txt --
+-- call --
+@@ append3.txt $+
+z
+-- reply --
+append3.txt:
+1	z
+-- want append3.txt --
+z

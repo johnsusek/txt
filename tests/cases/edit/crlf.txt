@@ -1,0 +1,19 @@
+CRLF and no final newline are kept.
+-- file crlf.txt hex --
+610d0a620d0a63
+-- call --
+@@ read crlf.txt
+-- reply --
+1	a
+2	b
+3	c
+-- call --
+@@ crlf.txt 2 b
+B
+-- reply --
+crlf.txt:
+1	a
+2	B
+3	c
+-- want crlf.txt hex --
+610d0a420d0a63

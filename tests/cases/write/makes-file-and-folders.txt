@@ -1,0 +1,10 @@
+A write makes a file and its folders, and an escaped @@ line is written as text.
+-- call --
+@@ write made/new.txt
+one
+\@@ two
+-- reply --
+ok
+-- want made/new.txt --
+one
+@@ two

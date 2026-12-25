@@ -1,0 +1,29 @@
+A gap replaces a function, taking the nearer place below its first line.
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift swap
+func a() {
+@@ ...
+}
+@@ with
+func a() {}
+-- reply --
+gap.swift: -3 from 5
+gap.swift: @@ ... took lines 2-3
+1	func a() {}
+2	
+3	func b() {
+-- want gap.swift --
+func a() {}
+
+func b() {
+  three
+}

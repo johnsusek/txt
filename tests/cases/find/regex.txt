@@ -1,0 +1,12 @@
+A find with a regex.
+-- file tree/src/one.swift --
+let a = old(1)
+let b = keep(2)
+let c = old(3)
+-- call --
+@@ find/ tree/src/one.swift
+old\(\d\)
+-- reply --
+== tree/src/one.swift
+1	let a = old(1)
+3	let c = old(3)

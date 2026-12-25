@@ -1,0 +1,25 @@
+A range edit is refused when a line inside it changed since it was read, even with both guards still matching.
+-- file middle.txt --
+func run() {
+  step(1)
+  step(2)
+}
+-- call --
+@@ read middle.txt
+-- reply --
+1	func run() {
+2	  step(1)
+3	  step(2)
+4	}
+-- sh --
+printf '%s\n' 'func run() {' '  step(1)' '  step(3)' '}' > middle.txt
+-- call --
+@@ middle.txt 1-4 func run ... }
+func run() {}
+-- error --
+middle.txt:3 changed since it was read
+-- want middle.txt --
+func run() {
+  step(1)
+  step(3)
+}

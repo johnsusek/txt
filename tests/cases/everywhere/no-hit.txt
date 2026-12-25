@@ -1,0 +1,15 @@
+A swap everywhere with no hit is refused.
+-- file letters.txt --
+aYYbYYc
+YY
+none
+-- call --
+@@ letters.txt *~
+X
+Z
+-- error --
+letters.txt lacks "X"
+-- want letters.txt --
+aYYbYYc
+YY
+none

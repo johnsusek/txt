@@ -1,0 +1,31 @@
+A text line \@@ ... is written as @@ ....
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift swap
+func b() {
+@@ with
+\@@ ...
+-- reply --
+gap.swift:
+4	}
+5	
+6	@@ ...
+7	  three
+8	}
+-- want gap.swift --
+func a() {
+  one
+  two
+}
+
+@@ ...
+  three
+}

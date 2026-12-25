@@ -1,0 +1,51 @@
+% 0+ and % $+ after a find with text add a line at the top and bottom of each file it matched.
+-- file ends/1.txt --
+// top
+a
+// end
+-- file ends/2.txt --
+// top
+b
+// end
+-- file ends/3.txt --
+// top
+c
+// end
+-- call --
+@@ find ends
+// end
+@@ % 0+
+// first
+@@ % $+
+// last
+-- reply --
+== ends/1.txt
+3	// end
+== ends/2.txt
+3	// end
+== ends/3.txt
+3	// end
+ends/1.txt: +1 from 1
+1	// first
+2	// top
+3	a
+4	// end
+5	// last
+ends/2.txt: +1 from 1
+1	// first
+2	// top
+3	b
+4	// end
+5	// last
+ends/3.txt: +1 from 1
+1	// first
+2	// top
+3	c
+4	// end
+5	// last
+-- want ends/1.txt --
+// first
+// top
+a
+// end
+// last

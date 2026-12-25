@@ -1,0 +1,11 @@
+A read of a file whose name ends in a number reads that file, not a line of another.
+-- file notes --
+n
+-- file notes 2 --
+a
+b
+-- call --
+@@ read notes 2
+-- reply --
+1	a
+2	b

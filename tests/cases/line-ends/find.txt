@@ -1,0 +1,12 @@
+A find ignores the line break at the end of its spec.
+-- file tail.txt --
+A
+
+c
+-- call --
+@@ find tail.txt
+A
+
+-- reply --
+== tail.txt
+1	A

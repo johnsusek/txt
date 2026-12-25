@@ -1,0 +1,12 @@
+A find in an ignored folder named as the place searches it.
+-- sh --
+mkdir -p ignoring/.git ignoring/out ignoring/src/gen ignoring/kept
+printf '%s\n' '# built files' 'out/' '*.log' '/src/gen' '!keep.log' > ignoring/.gitignore
+printf 'c.txt\n' > ignoring/kept/.gitignore
+printf 'needle\n' | tee ignoring/out/a.txt ignoring/src/gen/b.txt ignoring/src/c.txt ignoring/kept/c.txt ignoring/trace.log > ignoring/keep.log
+-- call --
+@@ find ignoring/out
+needle
+-- reply --
+== ignoring/out/a.txt
+1	needle

@@ -1,0 +1,22 @@
+An insertion with a guard needs no read.
+-- file loose.txt --
+a
+b
+c
+d
+-- call --
+@@ loose.txt 2+ b
+x
+-- reply --
+loose.txt: +1 from 3
+1	a
+2	b
+3	x
+4	c
+5	d
+-- want loose.txt --
+a
+b
+x
+c
+d

@@ -1,0 +1,8 @@
+A flag for the whole regex is refused with the way to put it on a group.
+-- file edge.txt --
+a
+-- call --
+@@ find/ edge.txt
+(?i)a
+-- error --
+block 1 line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)

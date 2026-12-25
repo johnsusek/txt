@@ -1,0 +1,42 @@
+A % $+ uses a listing from an earlier call and prints each file's seam.
+-- file ends/1.txt --
+// first
+// top
+a
+// end
+// last
+-- file ends/2.txt --
+// first
+// top
+b
+// end
+// last
+-- file ends/3.txt --
+// first
+// top
+c
+// end
+// last
+-- call --
+@@ find ends
+-- reply --
+== ends/1.txt (5 lines)
+== ends/2.txt (5 lines)
+== ends/3.txt (5 lines)
+-- call --
+@@ % $+
+// later
+-- reply --
+% is find in ends: 3 files
+ends/1.txt:
+4	// end
+5	// last
+6	// later
+ends/2.txt:
+4	// end
+5	// last
+6	// later
+ends/3.txt:
+4	// end
+5	// last
+6	// later

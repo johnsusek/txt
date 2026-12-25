@@ -1,0 +1,8 @@
+A literal ] is refused with the u flag's way to write it.
+-- file edge.txt --
+a
+-- call --
+@@ find/ edge.txt
+a]
+-- error --
+block 1 line 1: find has a bad regex: syntax error; with the u flag a literal {, } or ] is written \{, \} or \]

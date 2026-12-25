@@ -1,0 +1,35 @@
+An edit call between the refusal and again drops the held edits.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ hold.txt swap
+one
+@@ with
+ONE
+@@ swap
+tw0
+@@ with
+TWO
+@@ swap
+three
+@@ with
+THREE
+-- error --
+hold.txt: no line holds "tw0", swap's one line
+nothing edited; 2 of 3 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ hold.txt $+
+six
+-- reply --
+hold.txt:
+4	four
+5	five
+6	six
+-- call --
+@@ again
+-- error --
+@@ again has no held edits: it follows a refused call under your key

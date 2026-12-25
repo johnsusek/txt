@@ -1,0 +1,10 @@
+A file written as the folder of another file is refused, and nothing is made.
+-- call --
+@@ write nest
+one
+@@ write nest/inner.txt
+two
+-- error --
+nest is also the folder of nest/inner.txt
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- gone nest --

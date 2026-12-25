@@ -1,0 +1,21 @@
+A % block after a find in an earlier call that matched nothing is refused and names that find.
+-- file tree/src/one.swift --
+let a = old(1)
+let b = keep(2)
+let c = old(3)
+-- call --
+@@ find tree/src
+absent
+@@ % *~
+a
+b
+-- error --
+no line holds "absent"
+%: the find before it matched nothing
+-- call --
+@@ % *~
+a
+b
+-- error --
+% is find "absent" in tree/src: 0 lines in 0 files
+%: the find before it matched nothing

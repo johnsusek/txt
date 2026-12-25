@@ -1,0 +1,13 @@
+A file written twice in one call, with a find between, is refused.
+-- file first.txt --
+ONE
+two
+-- call --
+@@ write rewritten.txt
+a
+@@ find first.txt
+ONE
+@@ write rewritten.txt
+b
+-- error --
+block 1 line 5: rewritten.txt is written twice

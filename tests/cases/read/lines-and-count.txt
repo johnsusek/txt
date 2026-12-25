@@ -1,0 +1,19 @@
+Reading a range and a line prints them numbered, then the file's line count.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ read sample.swift 3-4 9
+-- reply --
+3	struct Point {
+4	  var x = 0
+9	  print(Point())
+10 lines

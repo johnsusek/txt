@@ -52,7 +52,7 @@ jobs:
           codesign --verify --strict --verbose=2 build/txt
 
       - name: Test
-        run: bash tests/run.sh
+        run: bash tests/test.sh
 
       # notarytool's exit status on a rejected submission is not relied on: the JSON status decides, and a rejection prints Apple's log.
       - name: Notarize
@@ -102,7 +102,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq attr
-          bash tests/run.sh
+          bash tests/test.sh
 
       - name: Package
         if: env.release == 'true'

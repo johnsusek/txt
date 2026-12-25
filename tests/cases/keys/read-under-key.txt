@@ -1,0 +1,10 @@
+A read under a key prints no key line.
+-- file shared.txt --
+one
+two
+three
+-- call --
+@@ read shared.txt 2
+-- reply --
+2	two
+3 lines

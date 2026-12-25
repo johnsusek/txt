@@ -1,0 +1,24 @@
+A gap between lines that touch takes no lines.
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift swap
+  one
+@@ ...
+  two
+@@ with
+  both
+-- reply --
+gap.swift: -1 from 4
+gap.swift: @@ ... took no lines
+1	func a() {
+2	  both
+3	}
+4	

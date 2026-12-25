@@ -1,0 +1,9 @@
+A block that opens with text instead of a header is refused by its number.
+-- file blocks.swift --
+import Foundation
+-- call --
+@@ read blocks.swift
+-- block --
+stray
+-- error --
+block 2 line 1: a block starts with an @@ header

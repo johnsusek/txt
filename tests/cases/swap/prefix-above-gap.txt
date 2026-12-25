@@ -1,0 +1,16 @@
+A swap whose last line above @@ ... only starts its file line quotes both.
+-- file gapmore.txt --
+a
+bee
+c
+d
+-- call --
+@@ gapmore.txt swap
+a
+b
+@@ ...
+d
+@@ with
+X
+-- error --
+gapmore.txt: swap matches 1 of its 2 lines from line 1, then line 2 is "bee" where it has "b"

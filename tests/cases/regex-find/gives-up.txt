@@ -1,0 +1,14 @@
+A find regex that backtracks too far on one file fails there after printing the files before it.
+-- file stuck/1.txt --
+ab
+-- file stuck/2.txt --
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac b
+-- file stuck/3.txt --
+ab
+-- call --
+@@ find/ stuck
+(a+)+b
+-- error --
+== stuck/1.txt
+1	ab
+stuck/2.txt: find regex failed: too many steps on line 1

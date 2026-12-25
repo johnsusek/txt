@@ -1,0 +1,19 @@
+A swap works on a file never read.
+-- file never.txt --
+a
+b
+c
+-- call --
+@@ never.txt swap
+b
+@@ with
+B
+-- reply --
+never.txt:
+1	a
+2	B
+3	c
+-- want never.txt --
+a
+B
+c

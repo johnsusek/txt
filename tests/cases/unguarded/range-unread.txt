@@ -1,0 +1,16 @@
+A range without guards over lines never read is refused.
+-- file loose.txt --
+a
+b
+c
+d
+-- call --
+@@ loose.txt 2-3
+x
+-- error --
+loose.txt:2 was not read
+-- want loose.txt --
+a
+b
+c
+d

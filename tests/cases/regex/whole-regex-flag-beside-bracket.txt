@@ -1,0 +1,8 @@
+A flag for the whole regex beside a ] gets only the group hint.
+-- file edge.txt --
+a
+-- call --
+@@ find/ edge.txt
+(?i)items[0]
+-- error --
+block 1 line 1: find has a bad regex: expecting ':'; a flag goes on a group, as (?i:abc)

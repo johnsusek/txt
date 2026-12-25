@@ -1,0 +1,16 @@
+A with header in a block of its own, apart from its swap, is refused.
+-- file blocks.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+-- call --
+@@ blocks.swift swap
+  var x = 0
+-- block --
+@@ with
+  var x = 2
+-- error --
+block 2 line 1: with goes in the block of its swap, after the lines to find

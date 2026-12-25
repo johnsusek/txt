@@ -1,0 +1,30 @@
+Lines a find printed around a match count as read for an edit without guards.
+-- file around.txt --
+one
+two
+three
+four
+five
+six
+-- call --
+@@ find around.txt +1
+three
+-- reply --
+== around.txt
+2	two
+3	three
+4	four
+-- call --
+@@ around.txt 2-4
+middle
+-- reply --
+around.txt: -2 from 5
+1	one
+2	middle
+3	five
+4	six
+-- want around.txt --
+one
+middle
+five
+six

@@ -1,0 +1,19 @@
+A gap under with is refused.
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift swap
+a
+@@ with
+b
+@@ ...
+c
+-- error --
+block 1 line 5: @@ ... goes between the lines of a swap

@@ -1,0 +1,9 @@
+A write ignores the line break at the end of its spec.
+-- call --
+@@ write written.txt
+x
+
+-- reply --
+ok
+-- want written.txt --
+x

@@ -1,0 +1,55 @@
+A % :~ that fits none of the found lines names ten of them and stops.
+-- sh --
+for number in $(seq 1 30); do echo "alpha $number"; done > typo.txt
+-- call --
+@@ find typo.txt
+alpha
+-- reply --
+== typo.txt
+1	alpha 1
+2	alpha 2
+3	alpha 3
+4	alpha 4
+5	alpha 5
+6	alpha 6
+7	alpha 7
+8	alpha 8
+9	alpha 9
+10	alpha 10
+11	alpha 11
+12	alpha 12
+13	alpha 13
+14	alpha 14
+15	alpha 15
+16	alpha 16
+17	alpha 17
+18	alpha 18
+19	alpha 19
+20	alpha 20
+21	alpha 21
+22	alpha 22
+23	alpha 23
+24	alpha 24
+25	alpha 25
+26	alpha 26
+27	alpha 27
+28	alpha 28
+29	alpha 29
+30	alpha 30
+-- call --
+@@ % :~
+Alpha
+beta
+-- error --
+% is find "alpha" in typo.txt: 30 lines in 1 file
+typo.txt:1 lacks "Alpha", found "alpha 1"
+typo.txt:2 lacks "Alpha", found "alpha 2"
+typo.txt:3 lacks "Alpha", found "alpha 3"
+typo.txt:4 lacks "Alpha", found "alpha 4"
+typo.txt:5 lacks "Alpha", found "alpha 5"
+typo.txt:6 lacks "Alpha", found "alpha 6"
+typo.txt:7 lacks "Alpha", found "alpha 7"
+typo.txt:8 lacks "Alpha", found "alpha 8"
+typo.txt:9 lacks "Alpha", found "alpha 9"
+typo.txt:10 lacks "Alpha", found "alpha 10"
+%: :~ fits none of those 10 lines, and its other lines were not checked

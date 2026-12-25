@@ -1,0 +1,21 @@
++block takes in a brace on its own line.
+-- file blocks/shape.cpp --
+void draw()
+{
+  line();
+}
+
+static bool walk(
+    int depth
+) {
+  return depth > 0;
+}
+-- call --
+@@ find blocks/shape.cpp +block
+line()
+-- reply --
+== blocks/shape.cpp
+1	void draw()
+2	{
+3	  line();
+4	}

@@ -1,0 +1,32 @@
+A held :~ over a find checks the find's lines again when again runs it.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ find hold.txt
+one
+@@ % :~
+one
+uno
+@@ hold.txt swap
+nope
+@@ with
+z
+-- error --
+== hold.txt
+1	one
+hold.txt: no line holds "nope", swap's one line
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- file hold.txt --
+won
+two
+three
+four
+five
+-- call --
+@@ again
+-- error --
+hold.txt:1 changed since the find; find again

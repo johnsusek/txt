@@ -1,0 +1,28 @@
+% after one of its files changed is refused and edits no file.
+-- file calls/one.swift --
+let a = old(1)
+let b = keep(2)
+-- file calls/two.swift --
+let c = old(3)
+-- file calls/other.txt --
+unrelated
+-- call --
+@@ find calls
+old(
+-- reply --
+== calls/one.swift
+1	let a = old(1)
+== calls/two.swift
+1	let c = old(3)
+-- file calls/one.swift --
+let a = other(1)
+let b = keep(2)
+-- call --
+@@ % :~
+old
+new
+-- error --
+% is find "old(" in calls: 2 lines in 2 files
+calls/one.swift:1 changed since the find; find again
+-- want calls/two.swift --
+let c = old(3)

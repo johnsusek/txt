@@ -1,0 +1,17 @@
+Bytes that are not UTF-8 show as the replacement character and stay as they were on a line no edit touches.
+-- file latin.txt hex --
+636166e90a706c61696e0a
+-- call --
+@@ read latin.txt
+-- reply --
+1	caf�
+2	plain
+-- call --
+@@ latin.txt 2 plain
+PLAIN
+-- reply --
+latin.txt:
+1	caf�
+2	PLAIN
+-- want latin.txt hex --
+636166e90a504c41494e0a

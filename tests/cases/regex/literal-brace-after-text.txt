@@ -1,0 +1,8 @@
+A literal { after text is refused with the u flag's way to write it.
+-- file edge.txt --
+a
+-- call --
+@@ find/ edge.txt
+if (x) {
+-- error --
+block 1 line 1: find has a bad regex: invalid repetition count; with the u flag a literal {, } or ] is written \{, \} or \]

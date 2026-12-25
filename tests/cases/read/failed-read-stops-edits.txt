@@ -1,0 +1,22 @@
+A read that fails stops the edits in its call.
+-- file found.txt --
+alpha
+BETA
+gamma
+-- call --
+@@ read found.txt
+-- reply --
+1	alpha
+2	BETA
+3	gamma
+-- call --
+@@ read found.txt 9
+@@ found.txt 1 alpha
+x
+-- error --
+found.txt: 9 is past the last line, 3
+nothing edited, since a read or find failed
+-- want found.txt --
+alpha
+BETA
+gamma

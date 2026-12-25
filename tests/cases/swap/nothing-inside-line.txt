@@ -1,0 +1,31 @@
+A swap with no with removes text inside a line.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point(x: 1))
+}
+-- call --
+@@ sample.swift swap
+ Foundation
+-- reply --
+sample.swift:
+1	import
+2	
+3	struct Point {
+-- want sample.swift --
+import
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point(x: 1))
+}

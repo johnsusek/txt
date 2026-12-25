@@ -1,0 +1,13 @@
+A ? matches one character of two bytes.
+-- sh --
+mkdir -p globs/g globs/src
+for name in ']x' 'ax' 'bx' 'a}' '{b}' a b c é ab; do printf 'x\n' > "globs/$name.txt"; done
+for name in a bc bd be; do printf 'x\n' > "globs/g/$name"; done
+printf 'x\n' > globs/src/a.rs
+-- call --
+@@ find globs/?.txt
+-- reply --
+== globs/a.txt (1 line)
+== globs/b.txt (1 line)
+== globs/c.txt (1 line)
+== globs/é.txt (1 line)

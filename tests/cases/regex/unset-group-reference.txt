@@ -1,0 +1,17 @@
+A regex reference to a group that took no part matches empty text.
+-- file js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y0
+C yB
+a
+-- call --
+@@ js.txt 4~/
+(x)?a\1
+D
+-- reply --
+ok
+-- want js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y0
+C yB
+D

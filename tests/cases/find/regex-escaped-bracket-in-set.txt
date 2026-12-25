@@ -1,0 +1,11 @@
+A find with a regex holding an escaped ] in a set.
+-- file counted.txt --
+date 2025-12-22
+xxxxxxxxxx
+a]c
+-- call --
+@@ find/ counted.txt
+[x\]y]c
+-- reply --
+== counted.txt
+3	a]c

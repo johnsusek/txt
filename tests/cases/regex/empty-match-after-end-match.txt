@@ -1,0 +1,11 @@
+A regex that matches empty text right after a match at the end of a line is refused.
+-- file edge.txt --
+a
+-- call --
+@@ edge.txt *~/
+a|\b
+X
+-- error --
+edge.txt:1 regex matches empty text
+-- want edge.txt --
+a

@@ -1,0 +1,23 @@
++block on a line that opens a block prints that block.
+-- file blocks/shape.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  if ready {
+    print(Point())
+  }
+}
+-- call --
+@@ find blocks/shape.swift +block
+struct
+-- reply --
+== blocks/shape.swift
+3	struct Point {
+4	  var x = 0
+5	  var y = 0
+6	}

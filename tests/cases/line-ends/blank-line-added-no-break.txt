@@ -1,0 +1,12 @@
+A blank line added with $+ to a file with no final line break ends the file in two line breaks.
+-- file open.txt hex --
+61
+-- call --
+@@ open.txt $+
+
+-- reply --
+open.txt:
+1	a
+2	
+-- want open.txt hex --
+610a0a

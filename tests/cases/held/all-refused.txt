@@ -1,0 +1,14 @@
+A call with every edit refused holds nothing.
+-- file hold.txt --
+ONE
+TWO
+THREE
+four
+five
+-- call --
+@@ hold.txt swap
+nope
+@@ with
+z
+-- error --
+hold.txt: no line holds "nope", swap's one line

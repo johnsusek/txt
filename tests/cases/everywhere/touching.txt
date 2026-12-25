@@ -1,0 +1,14 @@
+Swaps everywhere whose hits touch but do not overlap all apply.
+-- file touching.txt --
+aba
+-- call --
+@@ touching.txt *~
+b
+B
+@@ *~
+a
+A
+-- reply --
+touching.txt: 1 swapped, 2 swapped
+-- want touching.txt --
+ABA

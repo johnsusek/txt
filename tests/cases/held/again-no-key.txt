@@ -1,0 +1,5 @@
+Again without a key asks for one.
+-- call as none --
+@@ again
+-- error --
+@@ again needs your key

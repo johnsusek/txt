@@ -1,0 +1,20 @@
+A header with no path after a find is refused, since a find names no file.
+-- file first.txt --
+ONE
+two
+-- file second.txt --
+one
+TWO
+-- call --
+@@ first.txt swap
+ONE
+@@ with
+one
+@@ find second.txt
+TWO
+@@ swap
+TWO
+@@ with
+two
+-- error --
+block 1 line 7: no file named yet

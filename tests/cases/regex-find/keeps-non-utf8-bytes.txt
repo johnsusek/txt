@@ -1,0 +1,15 @@
+A regex replace keeps bytes that are not UTF-8.
+-- file broken.txt hex --
+61ffc3620a
+-- call --
+@@ read broken.txt
+-- reply --
+1	a��b
+-- call --
+@@ broken.txt *~/
+.b
+[$&]
+-- reply --
+broken.txt: 1 swapped
+-- want broken.txt hex --
+61ff5bc3625d0a

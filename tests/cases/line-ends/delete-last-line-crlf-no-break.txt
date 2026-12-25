@@ -1,0 +1,15 @@
+Deleting the last line of a CRLF file with no final line break keeps the CRLF of the one above.
+-- file open.txt hex --
+610d0a62
+-- call --
+@@ read open.txt
+-- reply --
+1	a
+2	b
+-- call --
+@@ open.txt 2 b
+-- reply --
+open.txt:
+1	a
+-- want open.txt hex --
+610d0a

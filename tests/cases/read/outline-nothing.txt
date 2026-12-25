@@ -1,0 +1,9 @@
+An outline of a file with no blocks says so, then the line count.
+-- file flat.txt --
+alpha
+beta
+-- call --
+@@ read flat.txt outline
+-- reply --
+flat.txt: nothing to outline
+2 lines

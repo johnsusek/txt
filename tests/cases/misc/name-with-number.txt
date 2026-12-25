@@ -1,0 +1,19 @@
+A range edit of a file whose name holds a number takes the number as part of the name.
+-- file Season 1 recap.txt --
+a
+b
+-- call --
+@@ read Season 1 recap.txt
+-- reply --
+1	a
+2	b
+-- call --
+@@ Season 1 recap.txt 2 b
+X
+-- reply --
+Season 1 recap.txt:
+1	a
+2	X
+-- want Season 1 recap.txt --
+a
+X

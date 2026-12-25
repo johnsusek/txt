@@ -1,0 +1,14 @@
+Two *~ in one call each read the file as it was, so they exchange two words.
+-- file exchange.txt --
+left right
+-- call --
+@@ exchange.txt *~
+left
+right
+@@ *~
+right
+left
+-- reply --
+exchange.txt: 1 swapped, 1 swapped
+-- want exchange.txt --
+right left

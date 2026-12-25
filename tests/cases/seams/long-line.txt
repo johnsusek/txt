@@ -1,0 +1,13 @@
+A seam cuts a long line at 300 characters.
+-- sh --
+printf '%s\n' a "$(printf 'x%.0s' $(seq 1 400))" c > long.txt
+-- call --
+@@ long.txt swap
+a
+@@ with
+A
+-- reply --
+long.txt:
+1	A
+2	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...
+3	c

@@ -1,0 +1,8 @@
+A find regex that is quadratic on a long line gives up on it.
+-- sh --
+printf '%s\n' x "$(printf 'a%.0s' {1..20000})bc" > long.txt
+-- call --
+@@ find/ long.txt
+a[^b]*c
+-- error --
+long.txt: find regex failed: too many steps on line 2

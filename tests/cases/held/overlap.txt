@@ -1,0 +1,32 @@
+Of two edits that overlap, the later is refused and the earlier is held.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ hold.txt swap
+one
+two
+@@ with
+X
+@@ swap
+two
+@@ with
+Y
+-- error --
+hold.txt: swap overlaps swap
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ again
+-- reply --
+hold.txt: -1 from 3
+1	X
+2	three
+3	four
+-- want hold.txt --
+X
+three
+four
+five

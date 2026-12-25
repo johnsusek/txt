@@ -1,0 +1,39 @@
+A held numbered edit keeps its numbers.
+-- file hold.txt --
+one
+two
+three
+four
+five
+-- call --
+@@ read hold.txt
+-- reply --
+1	one
+2	two
+3	three
+4	four
+5	five
+-- call --
+@@ hold.txt 2
+TWO
+@@ swap
+nope
+@@ with
+z
+-- error --
+hold.txt: no line holds "nope", swap's one line
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ again
+-- reply --
+hold.txt:
+1	one
+2	TWO
+3	three
+4	four
+-- want hold.txt --
+one
+TWO
+three
+four
+five

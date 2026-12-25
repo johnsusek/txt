@@ -1,0 +1,8 @@
+0+ with a guard is refused.
+-- file append1.txt --
+a
+-- call --
+@@ append1.txt 0+ a
+z
+-- error --
+block 1 line 1: 0+ takes no guard

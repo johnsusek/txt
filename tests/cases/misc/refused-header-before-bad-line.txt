@@ -1,0 +1,10 @@
+A refused header is named before a bad line under it.
+-- file blanks.txt --
+a
+
+b
+-- call --
+@@ blanks.txt 1~ b
+@@x
+-- error --
+block 1 line 1: 1~ takes no guard

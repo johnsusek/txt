@@ -1,0 +1,35 @@
+Held edits outlast an @@ again call that fails on a read before its edits.
+-- file keep.txt --
+a
+b
+-- call --
+@@ keep.txt swap
+a
+@@ with
+A
+@@ swap
+missing
+@@ with
+B
+-- error --
+keep.txt: no line holds "missing", swap's one line
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ again
+@@ read nowhere.txt
+-- error --
+nowhere.txt: cannot read
+nothing edited, since a read or find failed
+-- call --
+@@ again
+@@ keep.txt swap
+b
+@@ with
+B
+-- reply --
+keep.txt:
+1	A
+2	B
+-- want keep.txt --
+A
+B

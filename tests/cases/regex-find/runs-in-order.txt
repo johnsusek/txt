@@ -1,0 +1,8 @@
+find/ needs its runs in order, so a b before a long run of a fits no a.*b.
+-- sh --
+printf 'b%s\n' "$(head -c 20000 /dev/zero | tr '\0' a)" > backwards.txt
+-- call --
+@@ find/ backwards.txt
+a.*b
+-- reply --
+no line holds "a.*b"

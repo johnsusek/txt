@@ -1,0 +1,8 @@
+A listing with +block is refused, since +block needs text to find.
+-- file listed/one.txt --
+a
+b
+-- call --
+@@ find listed +block
+-- error --
+block 1 line 1: find with +block takes its text on the line after it

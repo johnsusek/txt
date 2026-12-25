@@ -1,0 +1,8 @@
+A header with no path after a write edits the written file, which is refused.
+-- call --
+@@ write third.txt
+body
+@@ $+
+more
+-- error --
+third.txt is both written and edited

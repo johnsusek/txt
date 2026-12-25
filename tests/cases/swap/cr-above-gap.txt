@@ -1,0 +1,13 @@
+A swap whose last line above @@ ... misses by a CR says so.
+-- file gapcr.txt hex --
+610a620d0a630a640a
+-- call --
+@@ gapcr.txt swap
+a
+b
+@@ ...
+d
+@@ with
+X
+-- error --
+gapcr.txt: swap matches 1 of its 2 lines from line 1, then line 2 ends in a CR; edit it by its number

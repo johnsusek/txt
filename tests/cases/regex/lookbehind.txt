@@ -1,0 +1,17 @@
+A regex with a lookbehind matches only after its text.
+-- file js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y0
+xa ya
+a
+-- call --
+@@ js.txt 3~/
+(?<=y)a
+B
+-- reply --
+ok
+-- want js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y0
+xa yB
+a

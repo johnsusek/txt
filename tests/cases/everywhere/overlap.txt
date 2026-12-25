@@ -1,0 +1,18 @@
+Swaps everywhere whose hits overlap are refused, holding the ones that passed.
+-- file clash.txt --
+xabc
+-- call --
+@@ clash.txt *~
+a
+A
+@@ *~
+c
+C
+@@ *~
+bc
+X
+-- error --
+clash.txt:1 *~ "bc" overlaps *~ "c"
+nothing edited; 2 of 3 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- want clash.txt --
+xabc

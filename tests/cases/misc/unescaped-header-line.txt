@@ -1,0 +1,11 @@
+A text line that starts with @@ and is no header is refused, and the error names the escape.
+-- file blanks.txt --
+a
+
+b
+-- call --
+@@ blanks.txt swap
+b
+@@ foo
+-- error --
+block 1 line 3: no line range, and a text line that starts with @@ is written \@@

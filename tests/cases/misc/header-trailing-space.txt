@@ -1,0 +1,16 @@
+A header with a space at its end still parses.
+-- file spaced.txt --
+a
+b
+-- call --
+@@ spaced.txt swap 
+a
+@@ with 
+A
+-- reply --
+spaced.txt:
+1	A
+2	b
+-- want spaced.txt --
+A
+b

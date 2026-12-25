@@ -1,0 +1,10 @@
+A set can hold a character of two bytes.
+-- sh --
+mkdir -p globs/g globs/src
+for name in ']x' 'ax' 'bx' 'a}' '{b}' a b c é ab; do printf 'x\n' > "globs/$name.txt"; done
+for name in a bc bd be; do printf 'x\n' > "globs/g/$name"; done
+printf 'x\n' > globs/src/a.rs
+-- call --
+@@ find globs/[é].txt
+-- reply --
+== globs/é.txt (1 line)

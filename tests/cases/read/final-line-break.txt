@@ -1,0 +1,18 @@
+A read spec that ends in a line break still reads.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ read sample.swift 1
+
+-- reply --
+1	import Foundation
+10 lines

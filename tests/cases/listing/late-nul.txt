@@ -1,0 +1,9 @@
+A find reads a file whose first NUL comes after 8000 bytes.
+-- sh --
+{ head -c 8000 /dev/zero | tr '\0' a; printf '\0\nneedle\n'; } > late.txt
+-- call --
+@@ find late.txt
+needle
+-- reply --
+== late.txt
+2	needle

@@ -1,0 +1,7 @@
+A line past the first 8000 bytes of a file with a NUL byte reads.
+-- sh --
+{ printf 'a\0b\n'; seq 1 2000; } > numbers.bin
+-- call --
+@@ read numbers.bin 2001
+-- reply --
+2001	2000

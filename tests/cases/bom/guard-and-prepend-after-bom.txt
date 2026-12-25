@@ -1,0 +1,20 @@
+A guard on line 1 and a 0+ both go after the byte order mark.
+-- file bom.txt hex --
+efbbbf696d706f727420780a620a
+-- call --
+@@ read bom.txt
+-- reply --
+1	import x
+2	b
+-- call --
+@@ bom.txt 1 import
+import y
+@@ 0+
+top
+-- reply --
+bom.txt: +1 from 2
+1	top
+2	import y
+3	b
+-- want bom.txt hex --
+efbbbf746f700a696d706f727420790a620a

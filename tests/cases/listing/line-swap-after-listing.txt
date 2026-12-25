@@ -1,0 +1,18 @@
+A % :~ after a listing is refused, since :~ needs a find with text.
+-- file listed/one.txt --
+a
+b
+-- file listed/two.txt hex --
+78
+-- file listed/three.bin hex --
+62696e00617279
+-- call --
+@@ find listed
+@@ % :~
+a
+b
+-- error --
+== listed/one.txt (2 lines)
+== listed/three.bin (binary)
+== listed/two.txt (1 line)
+%: :~ needs a find with text

@@ -1,0 +1,10 @@
+A one-line swap there twice on one line is refused.
+-- file pair.txt --
+aa ab aa
+-- call --
+@@ pair.txt swap
+aa
+@@ with
+b
+-- error --
+pair.txt: swap's lines are there 2 times, first twice on line 1; give more text so that only one place has it

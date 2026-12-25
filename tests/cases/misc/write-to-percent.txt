@@ -1,0 +1,14 @@
+A write to % is refused and leaves the found file alone.
+-- file first.txt --
+ONE
+two
+-- call --
+@@ find first.txt
+ONE
+@@ write %
+new
+-- error --
+block 1 line 3: write needs a file
+-- want first.txt --
+ONE
+two

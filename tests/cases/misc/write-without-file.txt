@@ -1,0 +1,6 @@
+A write without a file is refused.
+-- call --
+@@ write
+new
+-- error --
+block 1 line 1: write needs a file

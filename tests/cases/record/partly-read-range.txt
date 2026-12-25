@@ -1,0 +1,22 @@
+A range edit that reaches past the lines read is refused at the first unread line.
+-- file fresh.txt --
+a
+b
+c
+d
+-- call --
+@@ read fresh.txt 2-3
+-- reply --
+2	b
+3	c
+4 lines
+-- call --
+@@ fresh.txt 1-2 a ... b
+x
+-- error --
+fresh.txt:1 was not read
+-- want fresh.txt --
+a
+b
+c
+d

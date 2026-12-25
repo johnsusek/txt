@@ -1,0 +1,13 @@
+A regex that matches empty text through nested quantifiers is refused as empty, not as too slow.
+-- file slow.txt --
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+ab
+-- call --
+@@ slow.txt *~/
+((a?){100}){100}
+X
+-- error --
+slow.txt: *~/ regex matches empty text
+-- want slow.txt --
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+ab

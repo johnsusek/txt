@@ -1,0 +1,8 @@
+Text after a read header is refused.
+-- file unread.txt --
+c
+-- call --
+@@ read unread.txt
+stray
+-- error --
+block 1 line 1: text after a header that takes none

@@ -1,0 +1,15 @@
+A line added to a file holding only a byte order mark ends with a line break.
+-- file bomonly.txt hex --
+efbbbf
+-- call --
+@@ read bomonly.txt
+-- reply --
+ok
+-- call --
+@@ bomonly.txt 0+
+top
+-- reply --
+bomonly.txt:
+1	top
+-- want bomonly.txt hex --
+efbbbf746f700a

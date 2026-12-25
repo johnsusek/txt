@@ -1,0 +1,12 @@
+A swap whose middle line misses by a CR says so.
+-- file middlecr.txt hex --
+610a620d0a630a
+-- call --
+@@ middlecr.txt swap
+a
+b
+c
+@@ with
+X
+-- error --
+middlecr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number

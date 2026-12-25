@@ -21,8 +21,9 @@ $(out)/vendor/%.o: vendor/%.c
 
 -include $(objects:.o=.d)
 
+# update=1 rewrites the golden cases from what the server does, and case=edit/range runs only the cases under that path.
 test: $(out)/txt
-	TXT=$(abspath $(out)/txt) bash tests/run.sh
+	TXT=$(abspath $(out)/txt) UPDATE=$(update) CASE=$(case) bash tests/test.sh
 
 # libFuzzer targets in fuzz/, built with Homebrew's LLVM since Apple's clang ships no fuzzer runtime. Each runs for seconds, keeping its corpus
 # in build/fuzz/corpus and any input that fails or runs slow in build/fuzz/found.
@@ -52,7 +53,7 @@ $(fuzzed)/objects/vendor/%.o: vendor/%.c
 
 -include $(fuzzObjects:.o=.d)
 
-# Mutation testing with Mull, whose plugin needs Homebrew's LLVM too. Every mutant runs against tests/run.sh, then each fuzz target replays its
+# Mutation testing with Mull, whose plugin needs Homebrew's LLVM too. Every mutant runs against tests/test.sh, then each fuzz target replays its
 # corpus from make fuzz. They share one cache, so a fuzz target only runs the mutants still alive, and the ones nothing kills land in $(report).
 mull ?= $(HOME)/.local/mull
 mutated := $(out)/mutate
@@ -68,7 +69,7 @@ mutatedFuzzObjects := $(fuzzObjects:$(fuzzed)/objects/%=$(mutated)/fuzz/objects/
 mutate: $(mutated)/txt $(mutatedFuzzers)
 	rm -f $(mutated)/cache.sqlite $(mutated)/*.sqlite
 	rm -rf $(mutated)/crashes && mkdir -p $(mutated)/crashes
-	TXT=$(abspath $(mutated)/txt) $(mullRun) --report-name run --test-program bash $(mutated)/txt -- $(abspath tests/run.sh)
+	TXT=$(abspath $(mutated)/txt) $(mullRun) --report-name run --test-program bash $(mutated)/txt -- $(abspath tests/test.sh)
 	for name in $(notdir $(mutatedFuzzers)); do \
 	  test -d $(fuzzed)/corpus/$$name || { echo "no corpus for $$name: run make fuzz first"; exit 1; }; \
 	  $(mullRun) --report-name $$name $(mutated)/fuzz/$$name -- -runs=0 -artifact_prefix=$(abspath $(mutated)/crashes)/ $(abspath $(fuzzed)/corpus/$$name) || exit 1; \

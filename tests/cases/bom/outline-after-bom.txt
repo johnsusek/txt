@@ -1,0 +1,9 @@
+A Markdown outline takes a heading on line 1 after a byte order mark.
+-- file bom.md hex --
+efbbbf23205469746c650a0a746578740a232320506172740a
+-- call --
+@@ read bom.md outline
+-- reply --
+1	# Title
+4	## Part
+4 lines

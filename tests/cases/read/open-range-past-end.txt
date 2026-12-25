@@ -1,0 +1,16 @@
+An open range starting past the end is refused with the file's line count.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ read sample.swift 11-
+-- error --
+sample.swift: 11 is past the last line, 10

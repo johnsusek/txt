@@ -1,0 +1,20 @@
++block on a line outside any block prints the line alone.
+-- file blocks/shape.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  if ready {
+    print(Point())
+  }
+}
+-- call --
+@@ find blocks/shape.swift +block
+import
+-- reply --
+== blocks/shape.swift
+1	import Foundation

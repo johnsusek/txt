@@ -1,0 +1,12 @@
++block prints one branch of a long if-else chain.
+-- sh --
+mkdir -p blocks
+{ echo 'func chain() {'; for number in $(seq 1 45); do echo "  step$number()"; done; printf '%s\n' '  if first {' '    one()' '  } else if second {' '    two()' '  } else {' '    three()' '  }' '}'; } > blocks/chain.swift
+-- call --
+@@ find blocks/chain.swift +block
+two()
+-- reply --
+== blocks/chain.swift
+49	  } else if second {
+50	    two()
+51	  } else {

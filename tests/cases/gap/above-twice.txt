@@ -1,0 +1,17 @@
+Lines above a gap that are there twice are refused.
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift swap
+}
+@@ ...
+func b() {
+-- error --
+gap.swift: the lines above swap's @@ ... are there 2 times, first at lines 4 and 8; give more of them

@@ -1,0 +1,12 @@
+A swap whose blank line misses by a CR says so.
+-- file blankcr.txt hex --
+610a0d0a630a
+-- call --
+@@ blankcr.txt swap
+a
+
+c
+@@ with
+X
+-- error --
+blankcr.txt: swap matches 1 of its 3 lines from line 1, then line 2 ends in a CR; edit it by its number

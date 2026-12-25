@@ -1,0 +1,17 @@
+A header with two spaces between its words still parses.
+-- file spaced.txt --
+A
+b
+-- call --
+@@  read spaced.txt  1-2
+@@ spaced.txt  2  b
+B
+-- reply --
+1	A
+2	b
+spaced.txt:
+1	A
+2	B
+-- want spaced.txt --
+A
+B

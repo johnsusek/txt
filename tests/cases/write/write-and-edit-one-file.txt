@@ -1,0 +1,16 @@
+A call that both writes and edits one file is refused.
+-- file unread.txt --
+c
+-- call --
+@@ read unread.txt
+-- reply --
+1	c
+-- call --
+@@ write unread.txt
+d
+@@ unread.txt 1 c
+e
+-- error --
+unread.txt is both written and edited
+-- want unread.txt --
+c

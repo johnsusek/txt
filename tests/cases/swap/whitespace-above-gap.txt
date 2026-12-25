@@ -1,0 +1,16 @@
+A swap whose last line above @@ ... misses by trailing whitespace says so.
+-- file gapspace.txt --
+a
+b  
+c
+d
+-- call --
+@@ gapspace.txt swap
+a
+b
+@@ ...
+d
+@@ with
+X
+-- error --
+gapspace.txt: swap matches 1 of its 2 lines from line 1, then line 2 has other trailing whitespace

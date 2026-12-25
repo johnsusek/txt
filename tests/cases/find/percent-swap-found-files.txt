@@ -1,0 +1,28 @@
+A % *~ block swaps in every line of the files the find before it found.
+-- file tree/src/one.swift --
+let a = new(1)
+let b = keep(2)
+let c = new(3)
+-- file tree/src/deep/two.swift --
+old() here
+-- file tree/src/notes.md --
+old() text
+-- call --
+@@ find tree/src
+new(
+@@ % *~
+let
+var
+-- reply --
+== tree/src/one.swift
+1	let a = new(1)
+3	let c = new(3)
+tree/src/one.swift: 3 swapped
+-- want tree/src/one.swift --
+var a = new(1)
+var b = keep(2)
+var c = new(3)
+-- want tree/src/deep/two.swift --
+old() here
+-- want tree/src/notes.md --
+old() text

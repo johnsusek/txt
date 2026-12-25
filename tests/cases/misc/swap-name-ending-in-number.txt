@@ -1,0 +1,25 @@
+A swap of a file whose name ends in a number edits that file.
+-- file notes --
+n
+-- file notes 2 --
+a
+b
+-- call --
+@@ read notes 2
+-- reply --
+1	a
+2	b
+-- call --
+@@ notes 2 swap
+b
+@@ with
+B
+-- reply --
+notes 2:
+1	a
+2	B
+-- want notes 2 --
+a
+B
+-- want notes --
+n

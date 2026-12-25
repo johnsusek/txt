@@ -1,0 +1,12 @@
+A + without a short count after a find's place is part of the place.
+-- file listed/one.txt --
+a
+b
+-- call --
+@@ find listed +
+-- error --
+listed +: no such file or folder
+-- call --
+@@ find listed +99999999999999999999
+-- error --
+listed +99999999999999999999: no such file or folder

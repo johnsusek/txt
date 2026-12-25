@@ -21,7 +21,7 @@ shared="from every group by mutant_id having count(*) = $#"
 survivors="select filename, line_number, column_number, mutator, mutation_replacement $shared and max(execution_status != 2) = 0"
 echo "# Surviving mutants"
 echo
-echo "$(query "select count(*) from ($survivors)") of $(query "select count(*) from (select mutant_id $shared)") mutants survived tests/run.sh and the fuzz corpora."
+echo "$(query "select count(*) from ($survivors)") of $(query "select count(*) from (select mutant_id $shared)") mutants survived tests/test.sh and the fuzz corpora."
 file=""
 
 while IFS=$'\t' read -r path line column mutator replacement; do

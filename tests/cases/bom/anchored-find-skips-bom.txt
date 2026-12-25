@@ -1,0 +1,9 @@
+A find/ anchored at the start of line 1 skips the byte order mark.
+-- file bom.txt hex --
+efbbbf696d706f727420780a620a
+-- call --
+@@ find/ bom.txt
+^import
+-- reply --
+== bom.txt
+1	import x

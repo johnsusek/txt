@@ -1,0 +1,8 @@
+An octal escape is refused with the way to write a character by its code.
+-- file edge.txt --
+a
+-- call --
+@@ find/ edge.txt
+\141
+-- error --
+block 1 line 1: find has a bad regex: back reference out of range in regular expression; a character by its code is written \x61

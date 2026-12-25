@@ -1,0 +1,10 @@
+A one-line swap that misses by a trailing space quotes it.
+-- file spaced.txt --
+foo
+-- call --
+@@ spaced.txt swap
+foo 
+@@ with
+X
+-- error --
+spaced.txt: no line holds "foo ", swap's one line; line 1 holds it with other trailing whitespace

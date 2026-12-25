@@ -1,0 +1,8 @@
+A read with its file on the next line is refused.
+-- file unread.txt --
+c
+-- call --
+@@ read
+unread.txt
+-- error --
+block 1 line 1: read needs a file

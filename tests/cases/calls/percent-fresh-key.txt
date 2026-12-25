@@ -1,0 +1,7 @@
+% under a key with no find is refused.
+-- call as fresh --
+@@ % *~
+a
+b
+-- error --
+% needs a find before it, in this call or an earlier one under your key

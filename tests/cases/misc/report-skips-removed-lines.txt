@@ -1,0 +1,26 @@
+A report names no line the call removed.
+-- file moves.txt --
+l1
+l2
+l3
+l4
+l5
+l6
+-- call --
+@@ read moves.txt
+-- reply --
+1	l1
+2	l2
+3	l3
+4	l4
+5	l5
+6	l6
+-- call --
+@@ moves.txt 2-3 l2 ... l3
+X
+@@ 4-5 l4 ... l5
+-- reply --
+moves.txt: -3 from 6
+1	l1
+2	X
+3	l6

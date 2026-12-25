@@ -1,0 +1,16 @@
+A final line break under a swap that fits nowhere names its one line.
+-- file sample.swift --
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ sample.swift swap
+struct Nowhere {
+
+-- error --
+sample.swift: no line holds "struct Nowhere {", swap's one line

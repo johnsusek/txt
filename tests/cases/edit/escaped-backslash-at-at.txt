@@ -1,0 +1,45 @@
+A text line written \\@@ puts a line starting with \@@ in the file.
+-- file sample.swift --
+import Foundation
+
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}
+-- call --
+@@ read sample.swift
+-- reply --
+1	import Foundation
+2	
+3	struct Point {
+4	  var x = 0
+5	  var y = 0
+6	}
+7	
+8	func main() {
+9	  print(Point())
+10	}
+-- call --
+@@ sample.swift 2
+\\@@ kept
+-- reply --
+sample.swift:
+1	import Foundation
+2	\@@ kept
+3	struct Point {
+4	  var x = 0
+-- want sample.swift --
+import Foundation
+\@@ kept
+struct Point {
+  var x = 0
+  var y = 0
+}
+
+func main() {
+  print(Point())
+}

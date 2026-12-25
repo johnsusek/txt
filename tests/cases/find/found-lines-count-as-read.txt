@@ -1,0 +1,23 @@
+Lines a find printed count as read.
+-- file found.txt --
+alpha
+beta
+gamma
+-- call --
+@@ find found.txt
+beta
+-- reply --
+== found.txt
+2	beta
+-- call --
+@@ found.txt 2 beta
+BETA
+-- reply --
+found.txt:
+1	alpha
+2	BETA
+3	gamma
+-- want found.txt --
+alpha
+BETA
+gamma

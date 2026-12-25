@@ -1,0 +1,13 @@
+$+ on a file with a final line break adds a line and prints its seam.
+-- file append1.txt --
+a
+-- call --
+@@ append1.txt $+
+z
+-- reply --
+append1.txt:
+1	a
+2	z
+-- want append1.txt --
+a
+z

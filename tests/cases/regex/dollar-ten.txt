@@ -1,0 +1,17 @@
+In a regex replacement with one group, $10 is $1 then 0.
+-- file js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y: 2
+xa ya
+a
+-- call --
+@@ js.txt 2~/
+(y): 2
+$10
+-- reply --
+ok
+-- want js.txt --
+a[a]c[abc]d
+x:1:$0:$00:$5, y0
+xa ya
+a

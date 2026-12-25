@@ -1,0 +1,49 @@
+Lines another key moved can be edited once read again.
+-- file braces.txt --
+{
+x
+}
+y
+}
+-- call --
+@@ read braces.txt
+-- reply --
+1	{
+2	x
+3	}
+4	y
+5	}
+-- call as other --
+@@ braces.txt 1+ {
+n1
+n2
+-- reply --
+braces.txt: +2 from 2
+1	{
+2	n1
+3	n2
+4	x
+5	}
+-- call --
+@@ read braces.txt 5
+-- reply --
+5	}
+7 lines
+-- call --
+@@ braces.txt 5 }
+} // end
+-- reply --
+braces.txt:
+3	n2
+4	x
+5	} // end
+6	y
+7	}
+-- want braces.txt --
+{
+n1
+n2
+x
+} // end
+y
+}

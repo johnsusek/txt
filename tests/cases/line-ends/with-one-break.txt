@@ -1,0 +1,19 @@
+A with followed by one line break leaves a blank line.
+-- file tail.txt --
+a
+b
+c
+-- call --
+@@ tail.txt swap
+b
+@@ with
+
+-- reply --
+tail.txt:
+1	a
+2	
+3	c
+-- want tail.txt --
+a
+
+c

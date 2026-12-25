@@ -1,0 +1,15 @@
+Two *~ whose text overlaps are refused, and the first is held.
+-- file exchange.txt --
+right left
+-- call --
+@@ exchange.txt *~
+right
+A
+@@ *~
+ght l
+B
+-- error --
+exchange.txt:1 *~ "ght l" overlaps *~ "right"
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- want exchange.txt --
+right left

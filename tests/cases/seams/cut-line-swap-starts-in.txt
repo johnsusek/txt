@@ -1,0 +1,19 @@
+A cut line a swap starts in stays unread.
+-- sh --
+printf '%s\n' "a$(printf 'x%.0s' $(seq 1 400))" b > before.txt
+-- call --
+@@ before.txt swap
+x
+b
+@@ with
+y
+B
+-- reply --
+before.txt:
+1	axxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...
+2	B
+-- call --
+@@ before.txt 1 a
+z
+-- error --
+before.txt:1 was not read

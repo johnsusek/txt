@@ -1,0 +1,7 @@
+% with no key is refused.
+-- call as none --
+@@ % *~
+a
+b
+-- error --
+% needs a find before it, in this call or an earlier one under your key

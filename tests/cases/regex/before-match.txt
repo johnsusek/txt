@@ -1,0 +1,17 @@
+In a regex replacement, $` is all the line before each match.
+-- file js.txt --
+abcbd
+x = 1, y: 2
+xa ya
+a
+-- call --
+@@ js.txt *~/
+b
+[$`]
+-- reply --
+js.txt: 2 swapped
+-- want js.txt --
+a[a]c[abc]d
+x = 1, y: 2
+xa ya
+a

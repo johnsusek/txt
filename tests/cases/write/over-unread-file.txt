@@ -1,0 +1,12 @@
+A write over a file that was not read is refused.
+-- file unread.txt --
+a
+b
+-- call --
+@@ write unread.txt
+c
+-- error --
+unread.txt: read all of it in an earlier call before writing over it
+-- want unread.txt --
+a
+b
