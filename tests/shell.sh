@@ -1,6 +1,6 @@
 #!/bin/bash
-# The checks tests/cases can't hold: file flags, ACLs, modes, links and xattrs, keys read from replies, timing, other processes, CR in specs
-# and raw JSON-RPC. Starts one txt server and sends it specs over small fixtures.
+# The checks tests/cases can't hold: file flags, ACLs, modes, links and xattrs, path limits, keys read from replies, timing, other processes,
+# CR in specs and raw JSON-RPC. Starts one txt server and sends it specs over small fixtures.
 set -u
 tool="${TXT:-$(cd "$(dirname "$0")/.." && pwd)/build/txt}"
 work="$(mktemp -d)"
@@ -213,6 +213,14 @@ if [ "$(id -u)" != 0 ]; then
   check "% after a find that failed: the find before it is left alone" "alpha" "$(cat partial/one/x.txt)"
   chmod 644 partial/two/locked.txt
 fi
+
+# macOS and Linux take paths of different lengths and word the error differently.
+mkdir abyss
+long=$(printf 'd%.0s' {1..200})
+(cd abyss && for depth in {1..25}; do mkdir "$long" && cd "$long" || exit; done)
+report=$(run $'@@ find abyss\nx')
+check "a find past the longest path: status" 1 $?
+check "a find past the longest path: message" "abyss/...: cannot list: name too long" "$(sed -E 's|(/d{200})+:|/...:|; s/File ?name/name/' <<< "$report")"
 
 # Keys the server mints, read back from its replies.
 printf '%s\n' 'one' 'two' 'three' > shared.txt
