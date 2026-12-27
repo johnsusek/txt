@@ -161,3 +161,34 @@ jobs:
         run: |
           bash npm/pack.sh "${GITHUB_REF_NAME#v}" dist
           npm publish ./build/npm
+
+  # The registry checks that the npm version exists, and npm takes minutes to show a new one.
+  registry:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: npm
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install mcp-publisher
+        env:
+          VERSION: v1.8.44
+          SHA256: 960236525986bbca8621766bee374a4c10c991293656c4350490ec87633acc0d
+        run: |
+          archive="$RUNNER_TEMP/mcp-publisher.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/modelcontextprotocol/registry/releases/download/$VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" mcp-publisher
+
+      - name: Wait for npm
+        timeout-minutes: 30
+        run: until curl -fsS -o /dev/null "https://registry.npmjs.org/txt-mcp/${GITHUB_REF_NAME#v}"; do sleep 15; done
+
+      - name: Publish
+        run: |
+          jq --arg version "${GITHUB_REF_NAME#v}" '.version = $version | .packages[].version = $version' server.json > "$RUNNER_TEMP/server.json"
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish --skip-existing "$RUNNER_TEMP/server.json"
