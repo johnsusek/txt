@@ -66,12 +66,10 @@ The binary is `build/txt`. [nlohmann/json](https://github.com/nlohmann/json) is 
 
 ## Install
 
-Download the archive for your platform from [Releases](https://github.com/johnsusek/txt/releases) and extract `txt`, or build it yourself. The macOS binary is universal, signed and notarized. The Linux binaries are statically linked, so they run on any distribution.
-
-Point an MCP client at the binary. In Claude Code:
+With Node 18 or later, in Claude Code:
 
 ```bash
-claude mcp add txt /path/to/txt
+claude mcp add txt -- npx -y txt-mcp
 ```
 
 Other clients take the same command in their JSON configuration:
@@ -79,10 +77,12 @@ Other clients take the same command in their JSON configuration:
 ```json
 {
   "mcpServers": {
-    "txt": { "command": "/path/to/txt" }
+    "txt": { "command": "npx", "args": ["-y", "txt-mcp"] }
   }
 }
 ```
+
+To run it without Node, download the archive for your platform from [Releases](https://github.com/johnsusek/txt/releases), extract `txt` and use its path as the command. The macOS binary is universal, signed and notarized. The Linux binaries are statically linked, so they run on any distribution.
 
 A relative path in a spec starts at the folder the client starts the server in.
 

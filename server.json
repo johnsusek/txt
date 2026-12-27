@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.johnsusek/txt",
+  "title": "txt",
+  "description": "A fast, lightweight C++ MCP server for searching, reading and editing text files.",
+  "repository": { "url": "https://github.com/johnsusek/txt", "source": "github" },
+  "version": "0.2.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "txt-mcp",
+      "version": "0.2.1",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
