@@ -1,6 +1,6 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo-light.svg" width="96" alt="txt logo"></picture></p>
 <p align="center">A fast and lightweight C++ MCP server for searching, reading and editing text files.</p>
-<p align="center"><a href="https://github.com/johnsusek/txt/actions/workflows/build.yml"><img src="https://github.com/johnsusek/txt/actions/workflows/build.yml/badge.svg" alt="Build"></a> <a href="https://github.com/johnsusek/txt/releases"><img src="https://img.shields.io/github/v/release/johnsusek/txt" alt="Release"></a> <a href="https://glama.ai/mcp/servers/johnsusek/txt"><img src="https://glama.ai/mcp/servers/johnsusek/txt/badges/score.svg" alt="Glama score"></a> <a href="#tests"><img src="https://img.shields.io/badge/tests-442-brightgreen" alt="442 tests"></a> <a href="#tests"><img src="https://img.shields.io/badge/coverage-96%25-brightgreen" alt="96% line coverage"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/johnsusek/txt" alt="MIT license"></a></p>
+<p align="center"><a href="https://github.com/johnsusek/txt/actions/workflows/build.yml"><img src="https://github.com/johnsusek/txt/actions/workflows/build.yml/badge.svg" alt="Build"></a> <a href="https://github.com/johnsusek/txt/releases"><img src="https://img.shields.io/github/v/release/johnsusek/txt" alt="Release"></a> <a href="https://glama.ai/mcp/servers/johnsusek/txt"><img src="https://glama.ai/mcp/servers/johnsusek/txt/badges/score.svg" alt="Glama score"></a> <a href="#tests"><img src="https://img.shields.io/badge/tests-416-brightgreen" alt="416 tests"></a> <a href="#tests"><img src="https://img.shields.io/badge/coverage-97%25-brightgreen" alt="97% line coverage"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/johnsusek/txt" alt="MIT license"></a></p>
 
 
 ## Why?
@@ -29,10 +29,12 @@ A fresh agent ran twice, 12 tasks holding 39 text replacements, pulled from real
 50 Edit calls picked at random from real sessions were replayed through each tool. (Fable 5.2, low effort)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-single-edit-dark.svg"><img src="assets/bench-single-edit-light.svg" width="840" alt="Time and output tokens per edit for 50 replayed single edits: txt 2.46 s and 300; sed through Bash 2.43 s and 261; Python heredoc through Bash 3.01 s and 389; Edit tool 4.50 s and 463; mcp-text-editor 5.43 s and 530."></picture>
-
 ### Accuracy
 
-Working robustly with text files comes with many edge cases. Our test suite has 440+ checks, with cases gathered from many other open source projects. They cover read-only and immutable files, ACLs, extended attributes, hard links, byte order marks, CRLF line endings, malformed JSON-RPC, strange regexes, and countless other edge cases. Measured with clang's source-based coverage: **96.3% of lines, 99.3% of functions and 86.9% of branches** are tested.
+Our suite has 400+ tests, with cases gathered from many other open source projects. 
+- They cover **96.7% of lines, 99.3% of functions and 89.2% of branches**, measured with clang's source-based coverage.
+- Property-based fuzzing (libFuzzer) runs random `swap` edits on random files and checks each result against an independent model. 
+- Mutation testing (Mull) plants small bugs in the source to find the ones our tests miss.
 
 ## Tools `txt` replaces
 
