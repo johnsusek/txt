@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {"label": "build", "type": "process", "command": "make", "args": ["-j8"]},
+    {"label": "test", "type": "process", "command": "make", "args": ["-j8", "test"]},
+    {"label": "fuzz", "type": "process", "command": "make", "args": ["-j8", "fuzz", "seconds=${input:seconds}"]},
+    {"label": "mutate", "type": "process", "command": "make", "args": ["-j8", "mutate"]},
+    {"label": "npm-pack", "type": "process", "command": "bash", "args": ["npm/pack.sh", "${input:version}", "${input:archives}"]},
+    {"label": "replay-sample", "type": "process", "command": "python3", "args": ["replay/sample.py", "${userHome}/.claude/projects/${input:transcripts}", "${input:edits}", "${input:sampleCount}"]},
+    {"label": "replay-bench", "type": "process", "command": "python3", "args": ["replay/bench.py", "${input:edits}", "build/txt", "${input:textEditor}", "${input:rounds}"]},
+    {"label": "replay-compare", "type": "process", "command": "python3", "args": ["replay/compare.py", "${input:patches}"]},
+    {"label": "replay-live", "type": "process", "command": "python3", "args": ["replay/live.py", "${input:edits}", "${input:liveWork}", "build/txt", "${input:textEditor}", "${input:liveCount}", "${input:tool}"]},
+    {"label": "replay-live-report", "type": "process", "command": "python3", "args": ["replay/live_report.py", "${input:liveWork}"]},
+    {"label": "tasks-mine", "type": "process", "command": "python3", "args": ["replay/tasks/mine.py", "${userHome}/.claude/projects/${input:transcripts}", "${input:repo}", "${input:tasksWork}", "${input:taskCount}"]},
+    {"label": "tasks-run", "type": "process", "command": "python3", "args": ["replay/tasks/run.py", "${input:repo}", "${input:tasksWork}", "build/txt", "${input:repeats}"]},
+    {"label": "tasks-report", "type": "process", "command": "python3", "args": ["replay/tasks/report.py", "${input:tasksWork}"]}
+  ],
+  "inputs": [
+    {"id": "seconds", "type": "promptString", "description": "Seconds per fuzzer", "default": "60"},
+    {"id": "version", "type": "promptString", "description": "Version (X.Y.Z)"},
+    {"id": "archives", "type": "promptString", "description": "Release archives folder"},
+    {"id": "transcripts", "type": "promptString", "description": "Folder in ~/.claude/projects"},
+    {"id": "edits", "type": "promptString", "description": "Sampled edits file", "default": "build/edits.jsonl"},
+    {"id": "sampleCount", "type": "promptString", "description": "Edits to sample", "default": "500"},
+    {"id": "textEditor", "type": "promptString", "description": "mcp-text-editor binary"},
+    {"id": "rounds", "type": "promptString", "description": "Rounds", "default": "3"},
+    {"id": "patches", "type": "promptString", "description": "Recorded patches file"},
+    {"id": "liveWork", "type": "promptString", "description": "Live work folder", "default": "build/replay"},
+    {"id": "liveCount", "type": "promptString", "description": "Edits to run", "default": "50"},
+    {"id": "tool", "type": "pickString", "description": "Tool", "options": ["txt", "mcp-text-editor", "edit", "sed", "python"], "default": "txt"},
+    {"id": "repo", "type": "promptString", "description": "Repo the tasks edit"},
+    {"id": "tasksWork", "type": "promptString", "description": "Tasks work folder", "default": "build/tasks/mined"},
+    {"id": "taskCount", "type": "promptString", "description": "Tasks to mine", "default": "12"},
+    {"id": "repeats", "type": "promptString", "description": "Repeats", "default": "1"}
+  ]
+}
