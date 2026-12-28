@@ -381,7 +381,7 @@ static bool finishHeader(Parser& parser, bool last) {
   if (parser.target == Target::find) return checkFind(parser.spec.queries.back(), body, parser.error);
 
   if (parser.target == Target::none || parser.target == Target::read) {
-    bool stray = std::any_of(body.begin(), body.end(), [](const std::string& text) { return !blank(text); });
+    bool stray = std::ranges::any_of(body, [](const std::string& text) { return !blank(text); });
     return !stray || fail(parser, "text after a header that takes none");
   }
 
@@ -418,10 +418,10 @@ static bool finishHeader(Parser& parser, bool last) {
 static FileEdits& fileEntry(Parser& parser, const std::string& name) {
   std::vector<FileEdits>& files = parser.spec.files;
   size_t find = name == "%" ? parser.lastFind : 0;
-  auto file = std::find_if(files.begin(), files.end(), [&](const FileEdits& other) { return other.path == name && other.find == find; });
+  auto file = std::ranges::find_if(files, [&](const FileEdits& other) { return other.path == name && other.find == find; });
   parser.current = file - files.begin();
 
-  if (file == files.end()) files.push_back({name, {}, false, {}, find, name == "%" && find == 0});
+  if (file == files.end()) files.push_back({.path = name, .find = find, .remembered = name == "%" && find == 0});
 
   return files[parser.current];
 }

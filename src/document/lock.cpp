@@ -33,7 +33,7 @@ bool lockFolders(const std::vector<std::string>& paths, FolderLocks& locks, std:
     folders.push_back(std::filesystem::canonical(folder, failure).string());
   }
 
-  std::sort(folders.begin(), folders.end());
+  std::ranges::sort(folders);
   folders.erase(std::unique(folders.begin(), folders.end()), folders.end());
 
   for (const std::string& folder : folders) {

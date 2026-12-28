@@ -42,7 +42,7 @@ extern "C" void* lre_realloc(void*, void* pointer, size_t size) {
 
 // The runs of text every match of a regex holds, in the order it holds them. Only plain characters outside groups and sets, and not made optional
 // by a quantifier, count; any | gives up, and so does an escape that reads on, as \x41, \u{41}, \p{L}, \k<name> and \1 do.
-static std::vector<std::string> requiredRuns(const std::string& regex) {
+static std::vector<std::string> requiredRuns(std::string_view regex) {
   std::vector<std::string> runs;
   std::string run;
   int depth = 0;
@@ -72,9 +72,9 @@ static std::vector<std::string> requiredRuns(const std::string& regex) {
       next = index + 1 < regex.size() ? regex[index + 1] : '\0';
     }
 
-    if (escaped && std::isalnum(static_cast<unsigned char>(character)) && std::string("dDwWsSbBnrtfv").find(character) == std::string::npos) return {};
+    if (escaped && std::isalnum(static_cast<unsigned char>(character)) && std::string_view("dDwWsSbBnrtfv").find(character) == std::string::npos) return {};
 
-    bool literal = escaped ? std::ispunct(static_cast<unsigned char>(character)) : std::string("\\^$.|?*+()[]{}").find(character) == std::string::npos;
+    bool literal = escaped ? std::ispunct(static_cast<unsigned char>(character)) : std::string_view("\\^$.|?*+()[]{}").find(character) == std::string::npos;
 
     if (!escaped && character == '[') {
       end();
@@ -148,7 +148,7 @@ bool compileRegex(const std::string& source, Regex& regex, std::string& error) {
 static bool holdsRuns(const Regex& regex, std::string_view line) {
   size_t from = 0;
 
-  return std::all_of(regex.runs.begin(), regex.runs.end(), [&](const std::string& run) {
+  return std::ranges::all_of(regex.runs, [&](const std::string& run) {
     size_t at = line.find(run, from);
     from = at + run.size();
     return at != std::string_view::npos;
@@ -237,7 +237,7 @@ bool regexSearch(const Regex& regex, std::string_view line) { return !run(regex,
 
 std::string substituted(const Regex& regex, const Match& match, std::string_view line, std::string_view replacement) {
   std::string result;
-  bool named = std::any_of(regex.names.begin(), regex.names.end(), [](const std::string& name) { return !name.empty(); });
+  bool named = std::ranges::any_of(regex.names, [](const std::string& name) { return !name.empty(); });
 
   auto group = [&](size_t index) {
     if (match[index].first != std::string_view::npos) result.append(line.substr(match[index].first, match[index].second - match[index].first));

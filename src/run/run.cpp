@@ -24,7 +24,7 @@ static bool fail(const std::vector<std::string>& errors, std::ostream& output) {
 static bool refuse(const std::vector<std::string>& errors, const std::vector<size_t>& refused, std::vector<FileEdits> files, Held* holder, Keys& keys, std::ostream& output) {
   std::set<size_t> headers;
   std::set<size_t> kept;
-  auto dropped = [&](size_t header) { return std::find(refused.begin(), refused.end(), header) != refused.end(); };
+  auto dropped = [&](size_t header) { return std::ranges::find(refused, header) != refused.end(); };
 
   fail(errors, output);
 
@@ -78,7 +78,7 @@ static void loadWrite(const FileEdits& file, const Seen* seen, Document& documen
     return;
   }
 
-  bool read = !document.created && std::all_of(record.lines.begin(), record.lines.end(), [](uint64_t line) { return line & seenBit; });
+  bool read = !document.created && std::ranges::all_of(record.lines, [](uint64_t line) { return line & seenBit; });
 
   if (!document.created && !seen) {
     error = file.path + ": writing over a file needs your key, which a read or find prints";
@@ -153,7 +153,7 @@ static Seen storedLines(const std::vector<FileEdits>& entries, const Seen& seen)
   Seen result;
 
   for (const FileEdits& file : entries) {
-    if (!file.write && std::none_of(file.edits.begin(), file.edits.end(), [](const Edit& edit) { return edit.needsEarlierRead(); })) continue;
+    if (!file.write && std::ranges::none_of(file.edits, &Edit::needsEarlierRead)) continue;
 
     std::error_code failure;
     auto stored = seen.find(std::filesystem::canonical(file.path, failure).string());
@@ -313,7 +313,7 @@ static void reportEdits(Batch& batch, Held* holder, std::ostream& output) {
     const std::vector<Written>& written = batch.written[index];
 
     // Writing to a file the key's find matched uses that find up, since its line numbers and hashes may no longer hold.
-    bool matched = holder && std::any_of(holder->last.found.begin(), holder->last.found.end(), [&](const Found& hit) { return hit.resolved == path; });
+    bool matched = holder && std::ranges::any_of(holder->last.found, [&](const Found& hit) { return hit.resolved == path; });
 
     if (matched && holder->last.state == Remembered::held) holder->last.state = Remembered::used;
 
@@ -358,8 +358,8 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   if (!readSpec(input, spec, error) || !checkHolder(spec, holder, error)) return fail({error}, output);
 
-  bool recalls = std::any_of(spec.files.begin(), spec.files.end(), [](const FileEdits& file) { return file.remembered; });
-  bool finds = std::any_of(spec.queries.begin(), spec.queries.end(), [](const Query& query) { return !std::holds_alternative<Read>(query); });
+  bool recalls = std::ranges::any_of(spec.files, &FileEdits::remembered);
+  bool finds = std::ranges::any_of(spec.queries, [](const Query& query) { return !std::holds_alternative<Read>(query); });
 
   // A call with edits of its own drops what was held, but only once its edits are checked or made: one that fails before then,
   // on a read or a lock, leaves them held.

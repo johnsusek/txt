@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <span>
 #include <string_view>
 
 struct Entry {
@@ -15,11 +16,11 @@ constexpr std::array<std::string_view, 23> controlWords = {"if", "else", "elif",
 
 constexpr std::string_view closers = ")}]";
 
-static size_t indentation(const std::string& line) { return std::min(line.find_first_not_of(" \t"), line.size()); }
+static size_t indentation(std::string_view line) { return std::min(line.find_first_not_of(" \t"), line.size()); }
 
 // A line of brackets or dashes alone names nothing, and an opening brace on its own line stands between a declaration and its block.
-static bool worded(const std::string& line) {
-  return std::any_of(line.begin(), line.end(), [](unsigned char character) { return std::isalnum(character) || character >= 0x80; });
+static bool worded(std::string_view line) {
+  return std::ranges::any_of(line, [](unsigned char character) { return std::isalnum(character) || character >= 0x80; });
 }
 
 // A Markdown file's headings outside its fenced code, each as deep as it has # signs. A fence is three or more backticks or tildes,
@@ -80,12 +81,12 @@ static std::vector<Entry> openers(const Document& document) {
 
     std::string_view word(line.data() + depth, end - depth);
 
-    if (std::find(controlWords.begin(), controlWords.end(), word) != controlWords.end()) continue;
+    if (std::ranges::find(controlWords, word) != controlWords.end()) continue;
 
     entries.push_back({index + 1, depth});
   }
 
-  std::reverse(entries.begin(), entries.end());
+  std::ranges::reverse(entries);
   return entries;
 }
 
@@ -96,19 +97,19 @@ std::vector<size_t> outline(const Document& document, const std::vector<Range>& 
   std::vector<size_t> numbers;
 
   std::erase_if(entries, [&](const Entry& entry) {
-    return std::none_of(ranges.begin(), ranges.end(), [&](const Range& range) { return entry.number >= range.first && entry.number <= range.second; });
+    return std::ranges::none_of(ranges, [&](const Range& range) { return entry.number >= range.first && entry.number <= range.second; });
   });
 
   for (const Entry& entry : entries) {
     depths.push_back(entry.depth);
   }
 
-  std::sort(depths.begin(), depths.end());
+  std::ranges::sort(depths);
   depths.erase(std::unique(depths.begin(), depths.end()), depths.end());
   depths.resize(std::min<size_t>(depths.size(), 2));
 
   for (const Entry& entry : entries) {
-    if (std::find(depths.begin(), depths.end(), entry.depth) != depths.end()) numbers.push_back(entry.number);
+    if (std::ranges::find(depths, entry.depth) != depths.end()) numbers.push_back(entry.number);
   }
 
   return numbers;
@@ -117,7 +118,7 @@ std::vector<size_t> outline(const Document& document, const std::vector<Range>& 
 // The last line of the block a line opens: the one before the next line indented no deeper. A line at its own depth that starts by closing
 // a bracket is taken in with whatever it opens in turn, and so is an opening brace on the line right after it.
 // A branch such as "} else {" ends at the next line of that kind, so it does not run on through the branches after it.
-static size_t blockEnd(const std::vector<std::string>& lines, size_t opener) {
+static size_t blockEnd(std::span<const std::string> lines, size_t opener) {
   size_t depth = indentation(lines[opener]);
   size_t end = opener;
   bool branch = depth < lines[opener].size() && lines[opener][depth] == '}';
@@ -142,7 +143,7 @@ static size_t blockEnd(const std::vector<std::string>& lines, size_t opener) {
 
 // The nearest line above that is indented less, or lines.size() if there is none. A line that starts by closing a bracket is passed over,
 // since it carries on what a line above it opened, unless it is a branch such as "} else {".
-static size_t parent(const std::vector<std::string>& lines, size_t index) {
+static size_t parent(std::span<const std::string> lines, size_t index) {
   size_t depth = indentation(lines[index]);
 
   for (size_t above = index; above-- > 0;) {

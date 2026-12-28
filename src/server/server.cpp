@@ -96,7 +96,7 @@ static json answer(const json& request, Keys& keys) {
 
   if (method == "initialize") {
     std::string requested = text(params, "protocolVersion");
-    bool known = std::find(legacy.begin(), legacy.end(), requested) != legacy.end();
+    bool known = std::ranges::find(legacy, requested) != legacy.end();
     result = {{"protocolVersion", known ? requested : legacy[0]}, {"capabilities", capabilities}, {"serverInfo", serverInfo}, {"instructions", instructions}};
   } else if (method == "server/discover") {
     result = {{"supportedVersions", json::array({modern})}, {"capabilities", capabilities}, {"instructions", instructions}};

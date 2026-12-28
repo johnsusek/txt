@@ -63,7 +63,7 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
 static void matchText(const Find& find, const Document& document, Found& hits) {
   std::string_view text = document.original;
   const std::vector<std::string>& runs = find.pattern.runs;
-  std::string lead = !find.regex ? find.text : runs.empty() ? "" : *std::max_element(runs.begin(), runs.end(), [](const std::string& left, const std::string& right) { return left.size() < right.size(); });
+  std::string lead = !find.regex ? find.text : runs.empty() ? "" : *std::ranges::max_element(runs, {}, [](const std::string& run) { return run.size(); });
   size_t start = document.bom ? byteOrderMark.size() : 0;
   size_t number = 1;
 
@@ -77,7 +77,7 @@ static void matchText(const Find& find, const Document& document, Found& hits) {
     size_t begin = lastBreak == std::string_view::npos ? start : start + lastBreak + 1;
     size_t stop = std::min(text.find('\n', hit), text.size());
     std::string_view line = text.substr(begin, stop - begin);
-    number += std::count(skipped.begin(), skipped.end(), '\n');
+    number += std::ranges::count(skipped, '\n');
 
     if (document.carriageReturns && stop < text.size()) line.remove_suffix(1);
 
@@ -115,7 +115,7 @@ static bool placeFiles(const std::string& place, std::vector<PlaceFile>& files, 
     return false;
   }
 
-  std::sort(files.begin(), files.end(), [](const PlaceFile& left, const PlaceFile& right) { return left.name < right.name; });
+  std::ranges::sort(files, {}, &PlaceFile::name);
   return true;
 }
 
@@ -136,7 +136,7 @@ static bool runListing(const Listing& listing, std::ostream& output, std::vector
     Listed& slot = slots[index];
     slot.read = loadText(files[index].name, files[index].resolved, document);
     slot.binary = document.binary;
-    slot.count = std::count(document.original.begin(), document.original.end(), '\n') + (document.finalNewline ? 0 : 1);
+    slot.count = std::ranges::count(document.original, '\n') + (document.finalNewline ? 0 : 1);
     return 0;
   };
 
@@ -159,7 +159,7 @@ static bool runListing(const Listing& listing, std::ostream& output, std::vector
 
     if (printed) output << "== " << file << " (" << slot.count << (slot.count == 1 ? " line)\n" : " lines)\n");
 
-    found.push_back({file, {}, {}, resolved, printed});
+    found.push_back({.path = file, .resolved = resolved, .printed = printed});
     return true;
   };
 
@@ -203,7 +203,7 @@ static Matched matchFile(const FindRun& run, const PlaceFile& file) {
 
   if (slot.binary) return slot;
 
-  slot.hits = {file.name, {}, {}, document.path};
+  slot.hits = {.path = file.name, .resolved = document.path};
 
   try {
     matchText(run.find, document, slot.hits);
@@ -323,5 +323,5 @@ bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& out
     }
   }
 
-  return std::find(passed.begin(), passed.end(), false) == passed.end();
+  return std::ranges::find(passed, false) == passed.end();
 }

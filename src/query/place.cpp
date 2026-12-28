@@ -65,7 +65,7 @@ static bool expandBraces(const std::string& glob, std::vector<std::string>& glob
 }
 
 // Splits a glob without braces into its pieces. A [ that nothing closes is text. False for a bad pattern, one with a set that runs backwards, as [z-a] does.
-static bool splitPieces(const std::string& glob, Glob& result) {
+static bool splitPieces(std::string_view glob, Glob& result) {
   auto text = [&](std::string_view part) {
     if (result.empty() || result.back().kind != Piece::Kind::text) result.push_back({.kind = Piece::Kind::text});
 
@@ -76,10 +76,10 @@ static bool splitPieces(const std::string& glob, Glob& result) {
     char character = glob[index];
     size_t close = character == '[' ? setEnd(glob, index) : std::string::npos;
 
-    if (glob.compare(index, 3, "**/") == 0) {
+    if (glob.substr(index).starts_with("**/")) {
       result.push_back({.kind = Piece::Kind::folders});
       index += 2;
-    } else if (glob.compare(index, 2, "**") == 0) {
+    } else if (glob.substr(index).starts_with("**")) {
       result.push_back({.kind = Piece::Kind::anything});
       index++;
     } else if (character == '*') {
@@ -109,7 +109,7 @@ static bool splitPieces(const std::string& glob, Glob& result) {
       result.push_back(set);
       index = close;
     } else {
-      text(std::string_view(glob).substr(index, 1));
+      text(glob.substr(index, 1));
     }
   }
 
@@ -160,7 +160,7 @@ static bool fits(const Glob& glob, size_t index, std::string_view path, size_t a
   char32_t point = nextPoint(path, at);
 
   if (piece.kind == Piece::Kind::set) {
-    bool member = std::any_of(piece.ranges.begin(), piece.ranges.end(), [&](const std::pair<char32_t, char32_t>& range) { return point >= range.first && point <= range.second; });
+    bool member = std::ranges::any_of(piece.ranges, [&](const std::pair<char32_t, char32_t>& range) { return point >= range.first && point <= range.second; });
 
     if (member == piece.negated) return false;
   }
@@ -175,8 +175,8 @@ struct Walk {
   const std::vector<Glob>* globs;
   std::vector<PlaceFile>& files;
   std::string& error;
-  std::vector<IgnoreRule> rules;
-  std::vector<bool> failed;
+  std::vector<IgnoreRule> rules = {};
+  std::vector<bool> failed = {};
 };
 
 // Walks a folder for files, skipping hidden folders, node_modules, links to folders below it and what a .gitignore names. A depth of 0 has no limit.
@@ -216,7 +216,7 @@ static bool walk(Walk& state, const std::string& folder, const fs::path& resolve
       return fits(glob, 0, path, 0, state.failed);
     };
 
-    if (state.globs && std::none_of(state.globs->begin(), state.globs->end(), fitsPath)) continue;
+    if (state.globs && std::ranges::none_of(*state.globs, fitsPath)) continue;
 
     state.files.push_back({path, entry.is_symlink(broken) ? fs::canonical(entry.path(), broken).string() : (resolved / name).string()});
   }
@@ -233,7 +233,7 @@ static bool walk(Walk& state, const std::string& folder, const fs::path& resolve
 static bool walkFrom(const std::string& base, size_t depth, bool trimDot, const std::vector<Glob>* globs, std::vector<PlaceFile>& files, std::string& error) {
   std::error_code failure;
   fs::path resolved = fs::canonical(base, failure);
-  Walk state{trimDot, globs, files, error, {}, {}};
+  Walk state{trimDot, globs, files, error};
 
   loadIgnoreAbove(resolved.string(), state.rules);
   return walk(state, base, resolved, "", depth);
@@ -268,7 +268,7 @@ bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::s
   size_t cut = pattern.rfind('/', glob);
   std::string base = cut == std::string::npos ? "." : pattern.substr(0, std::max<size_t>(cut, 1));
   std::string rest = cut == std::string::npos ? pattern : pattern.substr(cut + 1);
-  size_t depth = rest.find("**") != std::string::npos ? 0 : std::count(rest.begin(), rest.end(), '/') + 1;
+  size_t depth = rest.find("**") != std::string::npos ? 0 : std::ranges::count(rest, '/') + 1;
   std::vector<std::string> expanded;
   bool valid = expandBraces(pattern, expanded);
   std::vector<Glob> globs(expanded.size());

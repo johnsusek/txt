@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-std::vector<Hit> swapHits(const SwapText& swap, const std::string& line) {
+std::vector<Hit> swapHits(const SwapText& swap, std::string_view line) {
   std::vector<Hit> hits;
 
   if (swap.regex) {
@@ -21,7 +21,7 @@ std::vector<Hit> swapHits(const SwapText& swap, const std::string& line) {
   return hits;
 }
 
-static std::string spliced(const std::string& line, const std::vector<Hit>& hits) {
+static std::string spliced(std::string_view line, std::span<const Hit> hits) {
   std::string result;
   size_t position = 0;
 
@@ -85,14 +85,14 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
         continue;
       }
 
-      if (std::any_of(hits.begin(), hits.end(), [](const Hit& hit) { return hit.length == 0; })) {
+      if (std::ranges::any_of(hits, [](const Hit& hit) { return hit.length == 0; })) {
         refuse(sweep, place() + " regex matches empty text");
         continue;
       }
 
       // Hits of one *~ never overlap each other, so only those of the ones before it are checked.
-      auto clash = std::find_if(taken.begin(), taken.end(), [&](const Hit& other) {
-        return std::any_of(hits.begin(), hits.end(), [&](const Hit& hit) { return hit.position < other.position + other.length && other.position < hit.position + hit.length; });
+      auto clash = std::ranges::find_if(taken, [&](const Hit& other) {
+        return std::ranges::any_of(hits, [&](const Hit& hit) { return hit.position < other.position + other.length && other.position < hit.position + hit.length; });
       });
 
       if (clash != taken.end()) {
@@ -108,7 +108,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
 
     if (taken.empty()) continue;
 
-    std::sort(taken.begin(), taken.end(), [](const Hit& left, const Hit& right) { return left.position < right.position; });
+    std::ranges::sort(taken, {}, &Hit::position);
     lines[index] = spliced(lines[index], taken);
     changed[index] = true;
   }

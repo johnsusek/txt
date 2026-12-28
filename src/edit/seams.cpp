@@ -5,7 +5,7 @@
 
 // A seam is the 2 lines before an edit's lines, the lines it wrote and the 2 after them. Of more than 4 written lines it prints the first 2 and the last 2,
 // with "..." between. Seams that overlap pick up where the one before stopped, so no line prints twice.
-size_t printSeams(const Document& document, Record& record, const std::vector<Written>& written, size_t& budget, std::ostream& output) {
+size_t printSeams(const Document& document, Record& record, std::span<const Written> written, size_t& budget, std::ostream& output) {
   size_t count = document.lines.size();
   size_t last = 0;
   size_t hidden = 0;

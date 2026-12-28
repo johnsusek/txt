@@ -4,9 +4,9 @@
 #include <unordered_map>
 
 // Checks that a % edit can go on the files its find matched: 0+ and $+ need every file printed, and :~ needs lines.
-static bool fitsFind(const Edit& edit, const std::vector<Found>& hits, std::string& error) {
-  size_t unprinted = std::count_if(hits.begin(), hits.end(), [](const Found& hit) { return !hit.printed; });
-  bool listing = std::all_of(hits.begin(), hits.end(), [](const Found& hit) { return hit.lines.empty(); });
+static bool fitsFind(const Edit& edit, std::span<const Found> hits, std::string& error) {
+  size_t unprinted = std::ranges::count_if(hits, [](const Found& hit) { return !hit.printed; });
+  bool listing = std::ranges::all_of(hits, [](const Found& hit) { return hit.lines.empty(); });
 
   if ((std::holds_alternative<Insert>(edit.kind) || std::holds_alternative<Append>(edit.kind)) && unprinted > 0) {
     error = "%: " + edit.label + " needs every file of the find printed, and " + std::to_string(unprinted) + " of " + std::to_string(hits.size()) + " were not; narrow the find";
@@ -25,7 +25,7 @@ bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::v
   auto entry = [&](const std::string& path) -> FileEdits& {
     auto [place, added] = places.emplace(path, files.size());
 
-    if (added) files.push_back({path, {}, false, {}, 0});
+    if (added) files.push_back({.path = path});
 
     return files[place->second];
   };

@@ -28,9 +28,9 @@ using Seen = std::unordered_map<std::string, std::vector<uint64_t>>;
 // resolved is the path the file loads under, and printed says whether the find printed any of the file.
 struct Found {
   std::string path;
-  std::vector<size_t> lines;
-  std::vector<uint64_t> hashes;
-  std::string resolved;
+  std::vector<size_t> lines = {};
+  std::vector<uint64_t> hashes = {};
+  std::string resolved = {};
   bool printed = false;
 };
 

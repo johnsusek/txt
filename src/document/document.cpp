@@ -70,7 +70,7 @@ bool loadText(const std::string& name, const std::string& resolved, Document& do
 void splitLines(Document& document) {
   const std::string& text = document.original;
   size_t position = document.bom ? byteOrderMark.size() : 0;
-  document.lines.reserve(std::count(text.begin(), text.end(), '\n') + 1);
+  document.lines.reserve(std::ranges::count(text, '\n') + 1);
 
   while (position < text.size()) {
     size_t newline = text.find('\n', position);

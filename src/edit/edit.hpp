@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <iosfwd>
+#include <span>
 
 // One place on a line that holds a swap's old text, and the text that goes there.
 struct Hit {
@@ -21,7 +22,7 @@ struct Written {
 };
 
 // Every place on the line that holds a swap's old text, left to right.
-[[nodiscard]] std::vector<Hit> swapHits(const SwapText& swap, const std::string& line);
+[[nodiscard]] std::vector<Hit> swapHits(const SwapText& swap, std::string_view line);
 
 // Puts % edits on the files their find matched and gathers each file's edits into one entry. earlier holds the key's find from before this call,
 // which % with no find before it in the spec stands for; it is null without a key.
@@ -35,4 +36,4 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
 
 // Prints the lines around each edit of one file as they now are and marks those it printed whole as read and placed in the record.
 // Each printed line comes off budget, which one call shares across its files. Returns how many edits it could not show.
-size_t printSeams(const Document& document, Record& record, const std::vector<Written>& written, size_t& budget, std::ostream& output);
+size_t printSeams(const Document& document, Record& record, std::span<const Written> written, size_t& budget, std::ostream& output);

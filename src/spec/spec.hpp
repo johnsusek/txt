@@ -89,9 +89,9 @@ struct Edit {
 // or, when remembered, the files of the last find made under the key in an earlier call.
 struct FileEdits {
   std::string path;
-  std::vector<Edit> edits;
+  std::vector<Edit> edits = {};
   bool write = false;
-  std::vector<std::string> body;
+  std::vector<std::string> body = {};
   size_t find = 0;
   bool remembered = false;
   size_t header = 0;

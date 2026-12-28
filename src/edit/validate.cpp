@@ -24,7 +24,7 @@ static size_t nearest(const Document& document, size_t number, Test test) {
 }
 
 // Counts overlapping hits too, so "aa" in "aaa" reads as ambiguous.
-static size_t occurrences(const std::string& line, const std::string& text) {
+static size_t occurrences(std::string_view line, std::string_view text) {
   size_t count = 0;
 
   for (size_t position = line.find(text); position != std::string::npos; position = line.find(text, position + 1)) {
@@ -105,13 +105,15 @@ static void checkPlaced(const std::string& path, const Record& record, size_t fi
   }
 }
 
-static std::string indent(const std::string& text) { return text.substr(0, text.find_first_not_of(" \t")); }
+using Lines = std::span<const std::string>;
 
-static std::string unindented(const std::string& text) { return text.substr(indent(text).size()); }
+static std::string_view indent(std::string_view text) { return text.substr(0, text.find_first_not_of(" \t")); }
+
+static std::string_view unindented(std::string_view text) { return text.substr(indent(text).size()); }
 
 // Whether the line of a run at index, of count, fits a file line. A free first line may end the file line and a free last line start it;
 // any other, and any blank one, is all of it.
-static bool fits(const std::string& line, const std::string& wanted, size_t index, size_t count, bool firstFree, bool lastFree) {
+static bool fits(std::string_view line, std::string_view wanted, size_t index, size_t count, bool firstFree, bool lastFree) {
   if (blank(wanted)) return line == wanted;
 
   if (index == 0 && firstFree) return line.ends_with(wanted);
@@ -130,7 +132,7 @@ struct Search {
 };
 
 // One line free at both ends is found anywhere on a line, once per time it is there.
-static Search search(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, size_t from, bool firstFree, bool lastFree) {
+static Search search(Lines lines, Lines wanted, size_t from, bool firstFree, bool lastFree) {
   Search found;
   size_t total = wanted.size();
   bool anywhere = total == 1 && firstFree && lastFree && !blank(wanted[0]);
@@ -175,7 +177,7 @@ static std::string repeated(const std::vector<std::pair<size_t, size_t>>& places
 }
 
 // Says how the line that ends the longest partial match differs from the one wanted there.
-static std::string brokenOff(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, const Search& found, bool gap) {
+static std::string brokenOff(Lines lines, Lines wanted, const Search& found, bool gap) {
   size_t number = found.closest + found.matched;
   const std::string& want = wanted[found.matched];
   std::string matched = std::to_string(found.matched) + " of its " + std::to_string(wanted.size()) + " lines";
@@ -187,9 +189,9 @@ static std::string brokenOff(const std::vector<std::string>& lines, const std::v
   const std::string& whole = lines[number - 1];
 
   // A CRLF line in a file of mixed line breaks keeps its \r, which no spec line can hold. This comes first, since the checks below read a \r as whitespace.
-  if (whole.ends_with('\r') && whole.substr(0, whole.size() - 1) == want) return message + " ends in a CR; edit it by its number";
+  if (whole == want + "\r") return message + " ends in a CR; edit it by its number";
 
-  std::string line = unindented(whole);
+  std::string_view line = unindented(whole);
   bool indentation = line == unindented(want);
 
   // A swap's last line may stop part way through a file line, but the last line above an @@ ... is all of its line.
@@ -199,9 +201,9 @@ static std::string brokenOff(const std::vector<std::string>& lines, const std::v
 
   if (indentation) return message + " has other indentation";
 
-  if (trimmed(line) == trimmed(want)) return message + (indent(whole) == indent(want) ? " has other trailing whitespace" : " has other indentation and trailing whitespace");
+  if (trimmed(whole) == trimmed(want)) return message + (indent(whole) == indent(want) ? " has other trailing whitespace" : " has other indentation and trailing whitespace");
 
-  return message + " is \"" + trimmed(line).substr(0, 60) + "\" where it has \"" + wantStart + "\"";
+  return message + " is \"" + trimmed(whole).substr(0, 60) + "\" where it has \"" + wantStart + "\"";
 }
 
 // Says what differs on a line that holds the wanted text with whitespace aside: around it, after it, a CR, or the indentation before it.
@@ -212,7 +214,7 @@ static std::string otherWhitespace(const std::string& line, const std::string& w
 
   if (anywhere && line.find(text + trail) != std::string::npos) return "other indentation";
 
-  if (anywhere && line.find(indent(want) + text) != std::string::npos) return "other trailing whitespace";
+  if (anywhere && line.find(std::string(indent(want)) + text) != std::string::npos) return "other trailing whitespace";
 
   if (anywhere) return "other whitespace around it";
 
@@ -222,7 +224,7 @@ static std::string otherWhitespace(const std::string& line, const std::string& w
 }
 
 // Says that no line fits the first wanted one, and names a line that would but for its whitespace.
-static std::string absent(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, bool gap) {
+static std::string absent(Lines lines, Lines wanted, bool gap) {
   const std::string& want = wanted[0];
   std::string text = trimmed(want);
   bool anywhere = wanted.size() == 1 && !gap;
@@ -232,7 +234,7 @@ static std::string absent(const std::vector<std::string>& lines, const std::vect
 
   // A blank line has to be in the file as written, so the reply quotes its spaces and tabs and names a blank line that has others.
   if (text.empty()) {
-    auto other = std::find_if(lines.begin(), lines.end(), [](const std::string& line) { return blank(line); });
+    auto other = std::ranges::find_if(lines, blank);
     std::string message = "no line is " + (want.empty() ? "empty" : "\"" + want + "\"") + ", " + which;
 
     if (other == lines.end()) return message;
@@ -240,9 +242,10 @@ static std::string absent(const std::vector<std::string>& lines, const std::vect
     return message + "; line " + std::to_string(other - lines.begin() + 1) + " is blank with other whitespace";
   }
 
-  std::string message = (anywhere ? "no line holds \"" : "no line ends with \"") + unindented(want).substr(0, 60) + "\", " + which;
+  std::string quoted = "\"" + std::string(unindented(want).substr(0, 60)) + "\"";
+  std::string message = (anywhere ? "no line holds " : "no line ends with ") + quoted + ", " + which;
 
-  auto close = std::find_if(lines.begin(), lines.end(), [&](const std::string& line) {
+  auto close = std::ranges::find_if(lines, [&](const std::string& line) {
     return anywhere ? line.find(text) != std::string::npos : trimmed(line).ends_with(text);
   });
 
@@ -252,7 +255,7 @@ static std::string absent(const std::vector<std::string>& lines, const std::vect
 }
 
 // Says why a swap's lines, or the lines above its @@ ..., fit no place or more than one.
-static std::string misfit(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, const Search& found, bool gap) {
+static std::string misfit(Lines lines, Lines wanted, const Search& found, bool gap) {
   if (found.places.size() > 1) return repeated(found.places, wanted.size() > 1, gap);
 
   return found.matched > 0 ? brokenOff(lines, wanted, found, gap) : absent(lines, wanted, gap);
@@ -266,10 +269,9 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
   const std::vector<std::string>& lines = document.lines;
   const SwapBlock& swap = std::get<SwapBlock>(edit.kind);
   PlacedBlock placed;
-  auto stop = swap.wanted.end() - (swap.finalBlank ? 1 : 0);
-  auto split = swap.gap > 0 ? swap.wanted.begin() + swap.gap : stop;
-  std::vector<std::string> above(swap.wanted.begin(), split);
-  std::vector<std::string> below(split, stop);
+  Lines wanted = Lines(swap.wanted).first(swap.wanted.size() - (swap.finalBlank ? 1 : 0));
+  Lines above = wanted.first(swap.gap > 0 ? swap.gap : wanted.size());
+  Lines below = wanted.subspan(above.size());
   Search top = search(lines, above, 0, true, swap.gap == 0);
 
   if (top.places.size() != 1) {
@@ -406,7 +408,7 @@ void validate(FileEdits& file, const Document& document, const Record& record, c
 
   for (Edit& edit : file.edits) {
     const SwapLine* swap = std::get_if<SwapLine>(&edit.kind);
-    size_t failures = swap && swap->foundHash ? std::count(refused.begin(), refused.end(), edit.header) : 0;
+    size_t failures = swap && swap->foundHash ? std::ranges::count(refused, edit.header) : 0;
 
     if (failures > foundLimit) continue;
 
@@ -427,7 +429,7 @@ void validate(FileEdits& file, const Document& document, const Record& record, c
   }
 
   // *~ has no lines of its own and sorts first, in the order given. An insertion sorts ahead of a replacement that starts on the line after it, and $+ after N+ of the last line.
-  std::stable_sort(file.edits.begin(), file.edits.end(), [](const Edit& left, const Edit& right) {
+  std::ranges::stable_sort(file.edits, [](const Edit& left, const Edit& right) {
     if (left.start != right.start) return left.start < right.start;
 
     if (left.end != right.end) return left.end < right.end;
