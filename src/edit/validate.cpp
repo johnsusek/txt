@@ -105,7 +105,9 @@ static void checkPlaced(const std::string& path, const Record& record, size_t fi
   }
 }
 
-static std::string unindented(const std::string& text) { return text.substr(std::min(text.find_first_not_of(" \t"), text.size())); }
+static std::string indent(const std::string& text) { return text.substr(0, text.find_first_not_of(" \t")); }
+
+static std::string unindented(const std::string& text) { return text.substr(indent(text).size()); }
 
 // Whether the line of a run at index, of count, fits a file line. A free first line may end the file line and a free last line start it;
 // any other, and any blank one, is all of it.
@@ -159,117 +161,101 @@ static Search search(const std::vector<std::string>& lines, const std::vector<st
   return found;
 }
 
-// Says why a swap's lines, or the lines above its @@ ..., fit no place or more than one.
-static void misfit(const std::string& path, const std::vector<std::string>& lines, const std::vector<std::string>& wanted, const Search& found, bool gap, std::vector<std::string>& errors) {
-  const std::vector<std::pair<size_t, size_t>>& places = found.places;
-  size_t total = wanted.size();
-  size_t matched = found.matched;
-  size_t closest = found.closest;
-  std::string count = std::to_string(total);
+// Says where a run of lines is when more than one place holds it.
+static std::string repeated(const std::vector<std::pair<size_t, size_t>>& places, bool several, bool gap) {
+  std::string count = std::to_string(places.size());
+  std::string first = std::to_string(places[0].first + 1);
+  std::string second = std::to_string(places[1].first + 1);
 
-  if (places.size() > 1 && gap) {
-    errors.push_back(path + ": the lines above swap's @@ ... are there " + std::to_string(places.size()) + " times, first at lines " + std::to_string(places[0].first + 1) + " and " + std::to_string(places[1].first + 1) + "; give more of them");
-    return;
-  }
+  if (gap) return "the lines above swap's @@ ... are there " + count + " times, first at lines " + first + " and " + second + "; give more of them";
 
-  if (places.size() > 1) {
-    std::string first = std::to_string(places[0].first + 1);
-    std::string where = places[0].first == places[1].first ? "twice on line " + first : "at lines " + first + " and " + std::to_string(places[1].first + 1);
-    std::string advice = total == 1 ? "give more text so that only one place has it" : "give more lines so that only one place has them";
-    errors.push_back(path + ": swap's lines are there " + std::to_string(places.size()) + " times, first " + where + "; " + advice);
-    return;
-  }
+  std::string where = first == second ? "twice on line " + first : "at lines " + first + " and " + second;
+  std::string advice = several ? "give more lines so that only one place has them" : "give more text so that only one place has it";
+  return "swap's lines are there " + count + " times, first " + where + "; " + advice;
+}
 
-  if (matched > 0) {
-    size_t number = closest + matched;
-    std::string message = path + ": swap matches " + std::to_string(matched) + " of its " + count + " lines from line " + std::to_string(closest) + ", then line " + std::to_string(number);
-    const std::string& want = wanted[matched];
+// Says how the line that ends the longest partial match differs from the one wanted there.
+static std::string brokenOff(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, const Search& found, bool gap) {
+  size_t number = found.closest + found.matched;
+  const std::string& want = wanted[found.matched];
+  std::string matched = std::to_string(found.matched) + " of its " + std::to_string(wanted.size()) + " lines";
+  std::string message = "swap matches " + matched + " from line " + std::to_string(found.closest) + ", then line " + std::to_string(number);
+  std::string wantStart = trimmed(want).substr(0, 60);
 
-    if (number > lines.size()) {
-      errors.push_back(message + " is the end of the file where it has \"" + trimmed(want).substr(0, 60) + "\"");
-      return;
-    }
+  if (number > lines.size()) return message + " is the end of the file where it has \"" + wantStart + "\"";
 
-    // A CRLF line in a file of mixed line breaks keeps its \r, which no spec line can hold. This comes first, since the checks below read a \r as whitespace.
-    if (lines[number - 1].ends_with('\r') && lines[number - 1].substr(0, lines[number - 1].size() - 1) == want) {
-      errors.push_back(message + " ends in a CR; edit it by its number");
-      return;
-    }
+  const std::string& whole = lines[number - 1];
 
-    std::string line = unindented(lines[number - 1]);
-    bool indentation = line == unindented(want);
+  // A CRLF line in a file of mixed line breaks keeps its \r, which no spec line can hold. This comes first, since the checks below read a \r as whitespace.
+  if (whole.ends_with('\r') && whole.substr(0, whole.size() - 1) == want) return message + " ends in a CR; edit it by its number";
 
-    // A swap's last line may stop part way through a file line, but the last line above an @@ ... is all of its line.
-    if (matched + 1 == total && !gap) indentation = line.starts_with(unindented(want));
+  std::string line = unindented(whole);
+  bool indentation = line == unindented(want);
 
-    if (blank(want)) indentation = blank(line);
+  // A swap's last line may stop part way through a file line, but the last line above an @@ ... is all of its line.
+  if (found.matched + 1 == wanted.size() && !gap) indentation = line.starts_with(unindented(want));
 
-    if (indentation) {
-      errors.push_back(message + " has other indentation");
-      return;
-    }
+  if (blank(want)) indentation = blank(line);
 
-    if (trimmed(line) == trimmed(want)) {
-      bool leading = lines[number - 1].substr(0, lines[number - 1].size() - line.size()) != want.substr(0, want.size() - unindented(want).size());
-      errors.push_back(message + (leading ? " has other indentation and trailing whitespace" : " has other trailing whitespace"));
-      return;
-    }
+  if (indentation) return message + " has other indentation";
 
-    errors.push_back(message + " is \"" + trimmed(line).substr(0, 60) + "\" where it has \"" + trimmed(want).substr(0, 60) + "\"");
-    return;
-  }
+  if (trimmed(line) == trimmed(want)) return message + (indent(whole) == indent(want) ? " has other trailing whitespace" : " has other indentation and trailing whitespace");
 
+  return message + " is \"" + trimmed(line).substr(0, 60) + "\" where it has \"" + wantStart + "\"";
+}
+
+// Says what differs on a line that holds the wanted text with whitespace aside: around it, after it, a CR, or the indentation before it.
+static std::string otherWhitespace(const std::string& line, const std::string& want, bool anywhere) {
+  std::string text = trimmed(want);
+  std::string tail = line.substr(line.find_last_not_of(" \t\r") + 1);
+  std::string trail = want.substr(want.find_last_not_of(" \t") + 1);
+
+  if (anywhere && line.find(text + trail) != std::string::npos) return "other indentation";
+
+  if (anywhere && line.find(indent(want) + text) != std::string::npos) return "other trailing whitespace";
+
+  if (anywhere) return "other whitespace around it";
+
+  if (tail.find('\r') != std::string::npos && want.find('\r') == std::string::npos) return "a CR at its end; edit it by its number";
+
+  return tail == trail ? "other indentation" : "other trailing whitespace";
+}
+
+// Says that no line fits the first wanted one, and names a line that would but for its whitespace.
+static std::string absent(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, bool gap) {
   const std::string& want = wanted[0];
   std::string text = trimmed(want);
-  std::string quoted = "\"" + unindented(want).substr(0, 60) + "\"";
-  std::string which = total == 1 && !gap ? "swap's one line" : total == 1 ? "the line above swap's @@ ..." : "the first of swap's " + count;
-  bool anywhere = total == 1 && !gap;
+  bool anywhere = wanted.size() == 1 && !gap;
+  std::string which = "the first of swap's " + std::to_string(wanted.size());
+
+  if (wanted.size() == 1) which = gap ? "the line above swap's @@ ..." : "swap's one line";
 
   // A blank line has to be in the file as written, so the reply quotes its spaces and tabs and names a blank line that has others.
   if (text.empty()) {
     auto other = std::find_if(lines.begin(), lines.end(), [](const std::string& line) { return blank(line); });
-    std::string message = path + ": no line is " + (want.empty() ? "empty" : "\"" + want + "\"") + ", " + which;
+    std::string message = "no line is " + (want.empty() ? "empty" : "\"" + want + "\"") + ", " + which;
 
-    if (other != lines.end()) message += "; line " + std::to_string(other - lines.begin() + 1) + " is blank with other whitespace";
+    if (other == lines.end()) return message;
 
-    errors.push_back(message);
-    return;
+    return message + "; line " + std::to_string(other - lines.begin() + 1) + " is blank with other whitespace";
   }
 
-  std::string message = path + (anywhere ? ": no line holds " : ": no line ends with ") + quoted + ", " + which;
+  std::string message = (anywhere ? "no line holds \"" : "no line ends with \"") + unindented(want).substr(0, 60) + "\", " + which;
 
   auto close = std::find_if(lines.begin(), lines.end(), [&](const std::string& line) {
     return anywhere ? line.find(text) != std::string::npos : trimmed(line).ends_with(text);
   });
 
-  if (close == lines.end()) {
-    errors.push_back(message);
-    return;
-  }
+  if (close == lines.end()) return message;
 
-  // Of a line that holds the text with whitespace aside, say what differs: around it, after it, a CR, or the indentation before it.
-  const std::string& line = *close;
-  std::string tail = line.substr(line.find_last_not_of(" \t\r") + 1);
-  std::string place = "; line " + std::to_string(close - lines.begin() + 1) + " holds it";
+  return message + "; line " + std::to_string(close - lines.begin() + 1) + " holds it with " + otherWhitespace(*close, want, anywhere);
+}
 
-  std::string lead = want.substr(0, want.size() - unindented(want).size());
-  std::string trail = want.substr(want.find_last_not_of(" \t") + 1);
+// Says why a swap's lines, or the lines above its @@ ..., fit no place or more than one.
+static std::string misfit(const std::vector<std::string>& lines, const std::vector<std::string>& wanted, const Search& found, bool gap) {
+  if (found.places.size() > 1) return repeated(found.places, wanted.size() > 1, gap);
 
-  if (anywhere && line.find(text + trail) != std::string::npos) {
-    message += place + " with other indentation";
-  } else if (anywhere && line.find(lead + text) != std::string::npos) {
-    message += place + " with other trailing whitespace";
-  } else if (anywhere) {
-    message += place + " with other whitespace around it";
-  } else if (tail.find('\r') != std::string::npos && want.find('\r') == std::string::npos) {
-    message += place + " with a CR at its end; edit it by its number";
-  } else if (tail != trail) {
-    message += place + " with other trailing whitespace";
-  } else {
-    message += place + " with other indentation";
-  }
-
-  errors.push_back(message);
+  return found.matched > 0 ? brokenOff(lines, wanted, found, gap) : absent(lines, wanted, gap);
 }
 
 // Turns a SwapBlock into a PlacedBlock at the one place in the file that holds its lines, whose first may start part way through a file line
@@ -287,7 +273,7 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
   Search top = search(lines, above, 0, true, swap.gap == 0);
 
   if (top.places.size() != 1) {
-    misfit(path, lines, above, top, swap.gap > 0, errors);
+    errors.push_back(path + ": " + misfit(lines, above, top, swap.gap > 0));
     return;
   }
 

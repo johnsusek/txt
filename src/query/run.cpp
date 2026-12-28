@@ -106,19 +106,26 @@ struct Listed {
   size_t count = 0;
 };
 
-// Lists the files of a place with their line counts. A binary file is listed but left out of found, and files past the limit are found but not printed.
-static bool runListing(const Listing& listing, std::ostream& output, std::vector<Found>& found) {
-  std::vector<PlaceFile> files;
+// Expands a place into its files, in name order, or prints why it can't.
+static bool placeFiles(const std::string& place, std::vector<PlaceFile>& files, std::ostream& output) {
   std::string error;
-  bool succeeded = true;
-  size_t listed = 0;
 
-  if (!expandPlace(listing.place, files, error)) {
+  if (!expandPlace(place, files, error)) {
     output << error << "\n";
     return false;
   }
 
   std::sort(files.begin(), files.end(), [](const PlaceFile& left, const PlaceFile& right) { return left.name < right.name; });
+  return true;
+}
+
+// Lists the files of a place with their line counts. A binary file is listed but left out of found, and files past the limit are found but not printed.
+static bool runListing(const Listing& listing, std::ostream& output, std::vector<Found>& found) {
+  std::vector<PlaceFile> files;
+  bool succeeded = true;
+  size_t listed = 0;
+
+  if (!placeFiles(listing.place, files, output)) return false;
 
   if (files.empty()) output << listing.place << " has no files\n";
 
@@ -171,124 +178,130 @@ struct Matched {
   bool binary = false;
 };
 
-static bool runFind(const Find& find, Seen& seen, std::ostream& output, std::vector<Found>& found) {
-  std::vector<PlaceFile> files;
-  std::string error;
+// One find as it runs: what it reads and writes, and its counts so far. The calling thread changes these, and the workers read only find and spent,
+// which says the print budget is used up.
+struct FindRun {
+  const Find& find;
+  Seen& seen;
+  std::ostream& output;
+  std::vector<Found>& found;
   bool succeeded = true;
   size_t printed = 0;
   size_t unprinted = 0;
   size_t unprintedFiles = 0;
   size_t binaries = 0;
   std::atomic<bool> spent = false;
+};
 
-  if (!expandPlace(find.place, files, error)) {
-    output << error << "\n";
+static Matched matchFile(const FindRun& run, const PlaceFile& file) {
+  Matched slot;
+  Document& document = slot.document;
+
+  if (!loadText(file.name, file.resolved, document)) return slot;
+
+  slot.binary = document.binary;
+
+  if (slot.binary) return slot;
+
+  slot.hits = {file.name, {}, {}, document.path};
+
+  try {
+    matchText(run.find, document, slot.hits);
+  } catch (const RegexFailure& failure) {
+    slot.failure = failure.what();
+  }
+
+  // Once the print budget is spent a file prints none of its text, so only its matches go to the calling thread.
+  if (slot.hits.lines.empty() || run.spent) document.original = std::string();
+
+  return slot;
+}
+
+// Prints each match with its context or its block, from where the match before it left off, so no line prints twice.
+static void printMatches(FindRun& run, Document& document, Found& hits) {
+  Record record;
+  size_t shown = 0;
+  size_t last = 0;
+
+  // A file past the print budget is not split, and the loop below then prints none of it and only counts its matches.
+  if (run.printed < printLimit) splitLines(document);
+
+  for (size_t number : hits.lines) {
+    size_t context = run.find.context;
+    Range range = {number > context ? number - context : 1, std::min(document.lines.size(), number + context)};
+
+    if (run.find.block && run.printed < printLimit) range = block(document, number);
+
+    for (size_t line = std::max(last + 1, range.first); line <= range.second && run.printed < printLimit; line++) {
+      if (last == 0) {
+        run.output << "== " << hits.path << "\n";
+        record = loadRecord(&run.seen, document);
+      }
+
+      printLine(run.output, document, line, record);
+      run.printed++;
+      last = line;
+    }
+
+    if (last >= number) shown++;
+  }
+
+  run.unprinted += hits.lines.size() - shown;
+
+  if (shown < hits.lines.size()) run.unprintedFiles++;
+
+  if (last > 0) run.seen[document.path] = std::move(record.lines);
+
+  hits.printed = last > 0;
+  run.spent = run.printed >= printLimit;
+}
+
+// Says what came of one file and adds its matches to found. False when the regex failed on it, which ends the find.
+static bool reportFile(FindRun& run, const std::string& file, Matched slot) {
+  if (slot.document.path.empty()) {
+    run.output << file << ": cannot read\n";
+    run.succeeded = false;
+    return true;
+  }
+
+  if (!slot.failure.empty()) {
+    run.output << file << ": find regex failed: " << slot.failure << "\n";
     return false;
   }
 
-  std::sort(files.begin(), files.end(), [](const PlaceFile& left, const PlaceFile& right) { return left.name < right.name; });
+  if (slot.binary) run.binaries++;
 
+  if (slot.hits.lines.empty()) return true;
+
+  printMatches(run, slot.document, slot.hits);
+  run.found.push_back(std::move(slot.hits));
+  return true;
+}
+
+static bool runFind(const Find& find, Seen& seen, std::ostream& output, std::vector<Found>& found) {
+  std::vector<PlaceFile> files;
+
+  if (!placeFiles(find.place, files, output)) return false;
+
+  FindRun run{find, seen, output, found};
   std::vector<Matched> slots(files.size());
 
-  auto match = [&](size_t index) -> size_t {
-    Matched& slot = slots[index];
-    Document& document = slot.document;
-
-    if (!loadText(files[index].name, files[index].resolved, document)) return 0;
-
-    slot.binary = document.binary;
-
-    if (slot.binary) return 0;
-
-    slot.hits = {files[index].name, {}, {}, document.path};
-
-    try {
-      matchText(find, document, slot.hits);
-    } catch (const RegexFailure& failure) {
-      slot.failure = failure.what();
-    }
-
-    // Once the print budget is spent a file prints none of its text, so only its matches go to the calling thread.
-    if (slot.hits.lines.empty() || spent) document.original = std::string();
-
-    return document.original.size();
+  auto match = [&](size_t index) {
+    slots[index] = matchFile(run, files[index]);
+    return slots[index].document.original.size();
   };
 
-  auto report = [&](size_t index) {
-    Matched slot = std::move(slots[index]);
-    Document& document = slot.document;
-    Found& hits = slot.hits;
-    const std::string& file = files[index].name;
-
-    if (document.path.empty()) {
-      output << file << ": cannot read\n";
-      succeeded = false;
-      return true;
-    }
-
-    if (!slot.failure.empty()) {
-      output << file << ": find regex failed: " << slot.failure << "\n";
-      return false;
-    }
-
-    binaries += slot.binary ? 1 : 0;
-
-    if (hits.lines.empty()) return true;
-
-    // A file past the print budget is not split, and the loop below then prints none of it and only counts its matches.
-    if (printed < printLimit) splitLines(document);
-
-    Record record;
-    size_t shown = 0;
-    size_t last = 0;
-
-    auto print = [&](size_t number) {
-      if (last == 0) {
-        output << "== " << file << "\n";
-        record = loadRecord(&seen, document);
-      }
-
-      printLine(output, document, number, record);
-      printed++;
-      last = number;
-    };
-
-    // Each match prints with its context or its block, from where the match before it left off, so no line prints twice.
-    for (size_t number : hits.lines) {
-      Range range = {number > find.context ? number - find.context : 1, std::min(document.lines.size(), number + find.context)};
-
-      if (find.block && printed < printLimit) range = block(document, number);
-
-      for (size_t line = std::max(last + 1, range.first); line <= range.second && printed < printLimit; line++) {
-        print(line);
-      }
-
-      if (last >= number) {
-        shown++;
-      } else {
-        unprinted++;
-      }
-    }
-
-    if (shown < hits.lines.size()) unprintedFiles++;
-
-    if (last > 0) seen[document.path] = std::move(record.lines);
-
-    hits.printed = last > 0;
-    found.push_back(std::move(hits));
-    spent = printed >= printLimit;
-    return true;
-  };
+  auto report = [&](size_t index) { return reportFile(run, files[index].name, std::move(slots[index])); };
 
   if (!runOrdered(files.size(), match, report)) return false;
 
-  if (found.empty() && succeeded) output << "no line holds \"" << find.text << "\"\n";
+  if (found.empty() && run.succeeded) output << "no line holds \"" << find.text << "\"\n";
 
-  if (unprinted > 0) output << "... " << unprinted << " more lines in " << unprintedFiles << (unprintedFiles == 1 ? " file\n" : " files\n");
+  if (run.unprinted > 0) output << "... " << run.unprinted << " more lines in " << run.unprintedFiles << (run.unprintedFiles == 1 ? " file\n" : " files\n");
 
-  if (binaries > 0) output << binaries << (binaries == 1 ? " binary file skipped\n" : " binary files skipped\n");
+  if (run.binaries > 0) output << run.binaries << (run.binaries == 1 ? " binary file skipped\n" : " binary files skipped\n");
 
-  return succeeded;
+  return run.succeeded;
 }
 
 bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found, std::vector<bool>& passed) {
