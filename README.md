@@ -16,7 +16,42 @@ Spend less time and less tokens on the most common tasks your agents perform.
 
 > tl;dr give agents their own tools, stop making them use ours
 
+## Example
+
+An agent renames a variable in two files with one call:
+
+```
+@@ src/config.ts swap
+export let timeout = 30
+@@ with
+export let timeoutSeconds = 30
+@@ src/client.ts swap
+import { timeout } from "./config"
+@@ with
+import { timeoutSeconds } from "./config"
+@@ swap
+connect(timeout)
+@@ with
+connect(timeoutSeconds)
+```
+
+The reply shows the lines as they now are:
+
+```
+src/config.ts:
+1	export let timeoutSeconds = 30
+2	export let retries = 3
+src/client.ts:
+1	import { timeoutSeconds } from "./config"
+2	
+3	connect(timeoutSeconds)
+```
+
+If any of the three swaps doesn't match, none of them are written.
+
 ## Benchmarks
+
+The scripts are in [replay/](replay) and take edits from Claude Code transcripts, so you can run them on your own sessions. The edits behind these charts hold source code from our sessions, so they aren't in the repo.
 
 ### Per Task
 
