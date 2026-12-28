@@ -1,0 +1,56 @@
+A held range checks its middle, a held insertion checks its anchor, and a held numbered swap checks its whole line.
+-- file prefs --
+one
+two
+three
+four
+blue paint
+-- call --
+@@ read prefs
+-- reply --
+1	one
+2	two
+3	three
+4	four
+5	blue paint
+-- call --
+@@ prefs 1-3 one ... three
+ONE
+@@ 4+ four
+extra
+@@ 5~
+blue
+red
+@@ bad.txt swap
+bad
+@@ with
+fixed
+-- error --
+bad.txt: cannot read
+nothing edited; 3 of 4 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- file prefs --
+one
+changed
+three
+four changed
+blue sky
+-- call --
+@@ read prefs
+-- reply --
+1	one
+2	changed
+3	three
+4	four changed
+5	blue sky
+-- call --
+@@ again
+-- error --
+prefs:2 changed since the edit was held; send it again
+prefs:4 changed since the edit was held; send it again
+prefs:5 changed since the edit was held; send it again
+-- want prefs --
+one
+changed
+three
+four changed
+blue sky

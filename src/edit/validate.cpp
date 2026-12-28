@@ -367,6 +367,15 @@ static void checkEdit(const std::string& path, const Document& document, const R
     return;
   }
 
+  for (size_t index = 0; index < edit.heldHashes.size(); index++) {
+    size_t number = edit.firstLine() + index;
+
+    if ((record.lines[number - 1] & ~markBits) == edit.heldHashes[index]) continue;
+
+    errors.push_back(path + ":" + std::to_string(number) + " changed since the edit was held; send it again");
+    return;
+  }
+
   // An insertion with no guard leans on the record, as a replace does: the line it goes after has to be one this key read.
   if (edit.kind == Kind::insert) {
     if (edit.end > 0 && edit.guarded) checkGuard(path, document, edit.end, edit.firstGuard, errors);

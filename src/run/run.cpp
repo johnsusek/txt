@@ -286,6 +286,17 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
     records[index] = loadRecord(holder ? &holder->seen : nullptr, document);
     validate(files[index], document, records[index], spec.queries.empty() ? nullptr : prior, errors, refused);
+
+    // A later read can grant permission to edit the same numbers over different text. Keep the original hashes for @@ again.
+    for (Edit& edit : sent[index].edits) {
+      if (edit.kind != Kind::replace && edit.kind != Kind::insert && edit.kind != Kind::swap) continue;
+
+      if (edit.firstLine() == 0 || edit.end > document.lines.size() || edit.foundHash || !edit.heldHashes.empty()) continue;
+
+      for (size_t number = edit.firstLine(); number <= edit.end; number++) {
+        edit.heldHashes.push_back(records[index].lines[number - 1] & ~markBits);
+      }
+    }
   }
 
   // A file this call makes can't also be the folder of another one it makes.

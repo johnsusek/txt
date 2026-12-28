@@ -1,0 +1,51 @@
+A new read after a line shift cannot retarget a held edit.
+-- file prefs --
+one
+two
+three
+-- call --
+@@ read prefs
+-- reply --
+1	one
+2	two
+3	three
+-- call --
+@@ prefs 2
+TWO
+@@ swap
+bad
+@@ with
+fixed
+-- error --
+prefs: no line holds "bad", swap's one line
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- call --
+@@ again
+@@ prefs swap
+bad
+@@ with
+fixed
+-- error --
+prefs: no line holds "bad", swap's one line
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- file prefs --
+new
+one
+two
+three
+-- call --
+@@ read prefs
+-- reply --
+1	new
+2	one
+3	two
+4	three
+-- call --
+@@ again
+-- error --
+prefs:2 changed since the edit was held; send it again
+-- want prefs --
+new
+one
+two
+three
