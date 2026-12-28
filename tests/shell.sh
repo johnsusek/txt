@@ -354,7 +354,7 @@ send '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"other","ar
 check "a tool it lacks" '[9,-32602]' "$(jq -c '[.id, .error.code]' <<< "$reply")"
 
 exec 3>&-
-wait
+wait "$server"
 check "the server exits once its input closes" 0 $?
 
 rm -rf "$work" "$pipes"

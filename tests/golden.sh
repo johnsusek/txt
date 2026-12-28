@@ -61,6 +61,7 @@ run_case() {
   printf 'seed\n' > "$work/seed.txt"
   mkfifo "$work/requests" "$work/replies"
   (cd "$files" && exec "$tool") < "$work/requests" > "$work/replies" &
+  server=$!
   exec 3> "$work/requests" 4< "$work/replies"
 
   # Section 0 is the text above the first header. Each body keeps a line break after every line, so an empty body has no lines.
@@ -171,7 +172,7 @@ run_case() {
   done
 
   exec 3>&-
-  wait
+  wait "$server" || fail "the server exited with $?"
   exec 4<&-
   rm -rf "$work"
   [ "${UPDATE:-}" == 1 ] && printf '%s' "$out" > "$file"
