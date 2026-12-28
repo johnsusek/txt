@@ -9,8 +9,8 @@ namespace fs = std::filesystem;
 // One piece of a glob: text to match as written, * and ? inside one folder, **/ for any number of whole folders, ** for anything, or a set.
 struct Piece {
   enum class Kind { text, star, one, folders, anything, set } kind;
-  std::string text;
-  std::vector<std::pair<char32_t, char32_t>> ranges;
+  std::string text = {};
+  std::vector<std::pair<char32_t, char32_t>> ranges = {};
   bool negated = false;
 };
 

@@ -37,6 +37,7 @@ struct FolderLocks {
   std::vector<int> handles;
   FolderLocks() = default;
   FolderLocks(const FolderLocks&) = delete;
+  FolderLocks& operator=(const FolderLocks&) = delete;
   ~FolderLocks();
 };
 

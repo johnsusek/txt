@@ -1,0 +1,11 @@
+BasedOnStyle: LLVM
+Standard: c++20
+ColumnLimit: 160
+ContinuationIndentWidth: 2
+PointerAlignment: Left
+AlignOperands: DontAlign
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortFunctionsOnASingleLine: All
+BreakTemplateDeclarations: Yes
+ReflowComments: Never
+SortIncludes: Never

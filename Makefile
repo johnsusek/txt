@@ -4,15 +4,24 @@ sources := $(wildcard src/*/*.cpp) $(wildcard src/platform/$(os)/*.cpp)
 vendored := $(wildcard vendor/quickjs/*.c)
 objects := $(sources:src/%.cpp=$(out)/%.o) $(vendored:vendor/%.c=$(out)/vendor/%.o)
 
+# Errors for warnings in src and fuzz; vendor stays quiet through -isystem and -w.
+warnings := -Wall -Wextra -Werror
+
 # libc++ on every platform, which the static Linux build links with libc++abi.
 stdlib := -stdlib=libc++
 
 $(out)/txt: $(objects)
 	clang++ $(stdlib) -pthread $(flags) $(LDFLAGS) -o $@ $(objects)
 
+compile = clang++ $(stdlib) -pthread $(flags) -std=c++20 -O2 $(warnings) -Isrc -isystem vendor
+
 $(out)/%.o: src/%.cpp
 	mkdir -p $(dir $@)
-	clang++ $(stdlib) -pthread $(flags) -std=c++20 -O2 -Wall -Wextra -Isrc -isystem vendor -MMD -c -o $@ $<
+	$(compile) -MMD -c -o $@ $<
+
+# What clangd and clang-tidy read. Not built from -MJ, since Apple's clang records private flags there that Homebrew's clang-tidy refuses.
+compile_commands.json:
+	printf ',{"directory": "$(CURDIR)", "file": "%s", "command": "$(compile) -c %s"}\n' $(foreach source,$(sources),$(source) $(source)) | sed -e '1s/,/[/' -e '$$s/$$/]/' > $@
 
 # QuickJS's regex engine, built as its own C with its warnings left to upstream.
 $(out)/vendor/%.o: vendor/%.c
@@ -45,11 +54,11 @@ fuzz: $(fuzzers)
 	done
 
 $(fuzzers): $(fuzzed)/%: fuzz/%.cpp fuzz/harness.hpp $(fuzzObjects)
-	$(llvm)/clang++ -std=c++20 $(sanitizers) -fsanitize=fuzzer -Isrc -isystem vendor -o $@ $< $(fuzzObjects)
+	$(llvm)/clang++ -std=c++20 $(warnings) $(sanitizers) -fsanitize=fuzzer -Isrc -isystem vendor -o $@ $< $(fuzzObjects)
 
 $(fuzzed)/objects/%.o: src/%.cpp
 	mkdir -p $(dir $@)
-	$(llvm)/clang++ -std=c++20 $(sanitizers) -fsanitize=fuzzer-no-link -DTXT_POLL_LIMIT=100 -Isrc -isystem vendor -MMD -c -o $@ $<
+	$(llvm)/clang++ -std=c++20 $(warnings) $(sanitizers) -fsanitize=fuzzer-no-link -DTXT_POLL_LIMIT=100 -Isrc -isystem vendor -MMD -c -o $@ $<
 
 $(fuzzed)/objects/vendor/%.o: vendor/%.c
 	mkdir -p $(dir $@)
@@ -104,4 +113,4 @@ $(mutated)/fuzz/objects/vendor/%.o: vendor/%.c
 
 -include $(mutatedObjects:.o=.d) $(mutatedFuzzObjects:.o=.d)
 
-.PHONY: test sanitize fuzz mutate
+.PHONY: test sanitize fuzz mutate compile_commands.json
