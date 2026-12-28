@@ -1,0 +1,22 @@
+If a listed file becomes binary, a % insertion fails for the whole listing.
+-- file files/one --
+note
+-- file files/two --
+paint
+-- call --
+@@ find files
+-- reply --
+== files/one (1 line)
+== files/two (1 line)
+-- file files/two hex --
+000102
+-- call --
+@@ % 0+
+header
+-- error --
+% is find in files: 2 files
+files/two: is now binary; find again
+-- want files/one --
+note
+-- want files/two hex --
+000102

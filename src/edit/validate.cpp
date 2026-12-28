@@ -343,6 +343,11 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
 static void checkEdit(const std::string& path, const Document& document, const Record& record, Edit& edit, std::vector<std::string>& errors) {
   size_t count = document.lines.size();
 
+  if (edit.foundPath && (*edit.foundPath != document.path || document.binary)) {
+    errors.push_back(path + ": " + (document.binary ? "is now binary" : "points to a different file") + "; find again");
+    return;
+  }
+
   if (edit.kind == Kind::swapAll) return;
 
   // An append goes after the last line, wherever that is now, so it needs no guard and no read. It stays an append, which sorts after any other insertion there.

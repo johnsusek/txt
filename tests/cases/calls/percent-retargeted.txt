@@ -1,0 +1,26 @@
+A remembered % swap stops when a link points to another file, even where its old text still fits.
+-- file original --
+blue paint
+-- file other --
+blue sky
+-- sh --
+ln -s original link
+-- call --
+@@ find link
+paint
+-- reply --
+== link
+1	blue paint
+-- sh --
+ln -sfn other link
+-- call --
+@@ % *~
+blue
+red
+-- error --
+% is find "paint" in link: 1 line in 1 file
+link: points to a different file; find again
+-- want original --
+blue paint
+-- want other --
+blue sky

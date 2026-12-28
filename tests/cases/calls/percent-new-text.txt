@@ -1,0 +1,20 @@
+A % swap still applies after the text at the same path changes.
+-- file paint --
+blue paint
+-- call --
+@@ find paint
+paint
+-- reply --
+== paint
+1	blue paint
+-- file paint --
+blue sky
+-- call --
+@@ % *~
+blue
+red
+-- reply --
+% is find "paint" in paint: 1 line in 1 file
+paint: 1 swapped
+-- want paint --
+red sky

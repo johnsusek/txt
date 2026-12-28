@@ -74,9 +74,11 @@ bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::v
     for (const Found& hit : hits) {
       FileEdits& file = entry(hit.path);
 
-      for (const Edit& edit : source.edits) {
+      for (Edit edit : source.edits) {
+        edit.foundPath = hit.resolved;
+
         if (edit.kind != Kind::swapFound) {
-          file.edits.push_back(edit);
+          file.edits.push_back(std::move(edit));
           continue;
         }
 

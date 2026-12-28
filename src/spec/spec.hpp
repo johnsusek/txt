@@ -34,6 +34,7 @@ struct Edit {
   bool keepsAfter = false;
   std::vector<std::string> notes;
   std::optional<uint64_t> foundHash;
+  std::optional<std::string> foundPath;
   std::vector<uint64_t> heldHashes;
   bool finalBlank = false;
   size_t gap = 0;

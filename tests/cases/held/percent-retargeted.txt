@@ -1,0 +1,45 @@
+A held % keeps its original target when grouped with a fresh find under the same path.
+-- file original --
+blue paint
+-- file other --
+blue sky
+-- sh --
+ln -s original link
+-- call --
+@@ find link
+paint
+@@ % $+
+footer
+@@ link swap
+missing
+@@ with
+new
+-- error --
+== link
+1	blue paint
+link: no line holds "missing", swap's one line
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- sh --
+ln -sfn other link
+-- call --
+@@ again
+@@ find link
+sky
+@@ % 0+
+fresh
+-- error --
+== link
+1	blue sky
+link: points to a different file; find again
+nothing edited; 1 of 2 edits passed and are held: send "@@ again", then only the refused ones, corrected
+-- want other --
+blue sky
+-- call --
+@@ again
+-- reply --
+link: +1 from 1
+1	fresh
+2	blue sky
+-- want other --
+fresh
+blue sky
