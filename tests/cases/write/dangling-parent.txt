@@ -1,0 +1,14 @@
+A failed write leaves a dangling parent link in place and removes the empty folders it made.
+-- sh --
+ln -s missing broken
+-- call --
+@@ write fresh/deeper/file
+first
+@@ write broken/note.txt
+new
+-- error --
+broken/note.txt: cannot write
+-- sh --
+test "$(readlink broken)" = missing
+-- gone fresh --
+-- gone missing --

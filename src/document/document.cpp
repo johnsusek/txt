@@ -204,11 +204,18 @@ std::string commit(const std::vector<Document>& documents) {
     if (document.created) {
       std::filesystem::path folder = std::filesystem::path(document.path).parent_path();
 
-      for (std::filesystem::path above = folder; !std::filesystem::exists(above, failure); above = above.parent_path()) {
-        folders.push_back(above);
+      std::vector<std::filesystem::path> missing;
+
+      while (std::filesystem::symlink_status(folder, failure).type() == std::filesystem::file_type::not_found) {
+        missing.push_back(folder);
+        folder = folder.parent_path();
       }
 
-      std::filesystem::create_directories(folder, failure);
+      while (!failure && !missing.empty()) {
+        if (std::filesystem::create_directory(missing.back(), failure)) folders.push_back(missing.back());
+
+        missing.pop_back();
+      }
     }
 
     // A rename would leave a file's other hard links on the old text, so a file with more than one is written in place.
@@ -279,12 +286,9 @@ std::string commit(const std::vector<Document>& documents) {
     if (!temporary.empty()) removeTemporary(temporary);
   }
 
-  // The folders made for new files go too, deepest first, and only those left empty.
-  std::sort(folders.begin(), folders.end(), [](const std::filesystem::path& left, const std::filesystem::path& right) { return left.native().size() > right.native().size(); });
-
-  for (const std::filesystem::path& folder : folders) {
-    std::error_code failure;
-    std::filesystem::remove(folder, failure);
+  // Only undo successful mkdirs, in reverse order. rmdir leaves files and links alone.
+  for (auto folder = folders.rbegin(); folder != folders.rend(); folder++) {
+    rmdir(folder->c_str());
   }
 
   return error;
