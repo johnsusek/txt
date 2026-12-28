@@ -19,7 +19,7 @@ static bool fitsFind(const Edit& edit, const std::vector<Found>& hits, std::stri
 
 // Puts % edits on the files their find matched and gathers every file's edits into one entry: *~, 0+ and $+ are copied to each file,
 // and :~ becomes N~ on each matched line, holding the hash the line had when the find ran.
-bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const Held* earlier, std::vector<FileEdits>& files, std::string& error) {
+bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const LastFind* earlier, std::vector<FileEdits>& files, std::string& error) {
   std::unordered_map<std::string, size_t> places;
 
   auto entry = [&](const std::string& path) -> FileEdits& {

@@ -165,14 +165,14 @@ static Seen storedLines(const std::vector<FileEdits>& entries, const Seen& seen)
 }
 
 // A % :~ that succeeds prints nothing else, so this line is what tells the caller which find it took.
-static void printRecalled(const Held& recalled, std::ostream& output) {
+static void printRecalled(const LastFind& recalled, std::ostream& output) {
   size_t lines = 0;
 
   for (const Found& hit : recalled.found) {
     lines += hit.lines.size();
   }
 
-  output << "% is " << recalled.find << ": ";
+  output << "% is " << recalled.name << ": ";
 
   if (!recalled.listing) output << lines << (lines == 1 ? " line in " : " lines in ");
 
@@ -191,13 +191,14 @@ static bool runAndKeep(const std::vector<Query>& queries, Held& holder, std::vec
 
     if (!find && !listing) continue;
 
-    holder.found = found[index];
-    holder.listing = listing != nullptr;
-    holder.state = passed[index] ? Remembered::held : Remembered::failed;
+    LastFind& last = holder.last;
+    last.found = found[index];
+    last.listing = listing != nullptr;
+    last.state = passed[index] ? Remembered::held : Remembered::failed;
 
-    if (listing) holder.find = "find in " + listing->place;
+    if (listing) last.name = "find in " + listing->place;
 
-    if (find) holder.find = std::string(find->regex ? "find/" : "find") + " \"" + find->text + "\" in " + find->place;
+    if (find) last.name = std::string(find->regex ? "find/" : "find") + " \"" + find->text + "\" in " + find->place;
   }
 
   return succeeded;
@@ -312,9 +313,9 @@ static void reportEdits(Batch& batch, Held* holder, std::ostream& output) {
     const std::vector<Written>& written = batch.written[index];
 
     // Writing to a file the key's find matched uses that find up, since its line numbers and hashes may no longer hold.
-    bool matched = holder && std::any_of(holder->found.begin(), holder->found.end(), [&](const Found& hit) { return hit.resolved == path; });
+    bool matched = holder && std::any_of(holder->last.found.begin(), holder->last.found.end(), [&](const Found& hit) { return hit.resolved == path; });
 
-    if (matched && holder->state == Remembered::held) holder->state = Remembered::used;
+    if (matched && holder->last.state == Remembered::held) holder->last.state = Remembered::used;
 
     if (!report.empty()) output << file.path << ": " << report << "\n";
 
@@ -369,14 +370,11 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   const Seen* prior = spec.queries.empty() && holder ? &holder->seen : &earlier;
 
   // % with no find before it stands for the key's find from before this call. The call's own finds replace that one, so then it is copied first.
-  const Held* recalled = holder;
-  Held copied;
+  const LastFind* recalled = holder ? &holder->last : nullptr;
+  LastFind copied;
 
   if (holder && recalls && finds) {
-    copied.found = holder->found;
-    copied.find = holder->find;
-    copied.listing = holder->listing;
-    copied.state = holder->state;
+    copied = holder->last;
     recalled = &copied;
   }
 

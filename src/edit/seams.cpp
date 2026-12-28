@@ -30,8 +30,7 @@ size_t printSeams(const Document& document, Record& record, const std::vector<Wr
           break;
         }
 
-        if (printLine(output, number, document.lines[number - 1])) record.lines[number - 1] |= markBits;
-
+        printLine(output, document, number, record);
         budget--;
         last = number;
       }

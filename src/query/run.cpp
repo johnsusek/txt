@@ -1,29 +1,9 @@
-#include "document/document.hpp"
 #include "query/query.hpp"
-#include "seen/seen.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <ostream>
 #include <string_view>
-
-// The cut backs up to the start of a UTF-8 character.
-bool printLine(std::ostream& output, size_t number, const std::string& line) {
-  size_t width = line.size();
-
-  if (width > widthLimit) {
-    width = widthLimit;
-
-    while (width > 0 && (static_cast<unsigned char>(line[width]) & 0xC0) == 0x80) {
-      width--;
-    }
-  }
-
-  output << number << "\t";
-  output.write(line.data(), width);
-  output << (width < line.size() ? "..." : "") << "\n";
-  return width == line.size();
-}
 
 static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& output) {
   Document document;
@@ -66,7 +46,7 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
     if (numbers.empty()) output << read.path << ": nothing to outline\n";
 
     for (size_t index = 0; index < std::min(numbers.size(), printLimit); index++) {
-      if (printLine(output, numbers[index], document.lines[numbers[index] - 1])) record.lines[numbers[index] - 1] |= markBits;
+      printLine(output, document, numbers[index], record);
     }
 
     if (numbers.size() > printLimit) output << "... " << numbers.size() - printLimit << " more from line " << numbers[printLimit] << "\n";
@@ -268,8 +248,7 @@ static bool runFind(const Find& find, Seen& seen, std::ostream& output, std::vec
         record = loadRecord(&seen, document);
       }
 
-      if (printLine(output, number, document.lines[number - 1])) record.lines[number - 1] |= markBits;
-
+      printLine(output, document, number, record);
       printed++;
       last = number;
     };

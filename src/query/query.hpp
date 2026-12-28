@@ -1,20 +1,13 @@
 #pragma once
 
-#include "spec/spec.hpp"
-
+#include "document/document.hpp"
 #include "seen/seen.hpp"
+#include "spec/spec.hpp"
 
 #include <functional>
 #include <iosfwd>
 #include <string>
 #include <vector>
-
-// How many lines a find, an outline or the seams of one call print, and how many characters of each line.
-constexpr size_t printLimit = 200;
-constexpr size_t widthLimit = 300;
-
-// Prints a numbered line, cut at widthLimit, and returns whether it printed whole. A cut line is not all the caller saw, so it stays unread.
-bool printLine(std::ostream& output, size_t number, const std::string& line);
 
 // A file a place holds: its name as the place gives it, which a reply shows, and the path it resolves to, links followed.
 struct PlaceFile {

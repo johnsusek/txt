@@ -1,9 +1,7 @@
 #include "seen/seen.hpp"
 
 #include <algorithm>
-#include <random>
-
-static const std::string keyCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
+#include <ostream>
 
 uint64_t lineHash(std::string_view line) {
   uint64_t hash = 14695981039346656037ull;
@@ -13,23 +11,6 @@ uint64_t lineHash(std::string_view line) {
   }
 
   return hash & ~markBits;
-}
-
-std::string mintKey(Keys& keys) {
-  std::random_device random;
-  std::string key;
-
-  if (keys.size() >= keyLimit) keys.erase(std::min_element(keys.begin(), keys.end(), [](const auto& left, const auto& right) { return left.second.used < right.second.used; }));
-
-  do {
-    key = keyCharacters[random() % 26];
-
-    for (int index = 0; index < 3; index++) {
-      key += keyCharacters[random() % keyCharacters.size()];
-    }
-  } while (!keys.emplace(key, Held()).second);
-
-  return key;
 }
 
 Record loadRecord(const Seen* seen, const Document& document) {
@@ -53,4 +34,24 @@ Record loadRecord(const Seen* seen, const Document& document) {
   if (!stored.empty() && (stable < stored.size() || stable < count)) record.changedAt = stable + 1;
 
   return record;
+}
+
+// The cut backs up to the start of a UTF-8 character.
+void printLine(std::ostream& output, const Document& document, size_t number, Record& record) {
+  const std::string& line = document.lines[number - 1];
+  size_t width = line.size();
+
+  if (width > widthLimit) {
+    width = widthLimit;
+
+    while (width > 0 && (static_cast<unsigned char>(line[width]) & 0xC0) == 0x80) {
+      width--;
+    }
+  }
+
+  output << number << "\t";
+  output.write(line.data(), width);
+  output << (width < line.size() ? "..." : "") << "\n";
+
+  if (width == line.size()) record.lines[number - 1] |= markBits;
 }
