@@ -119,7 +119,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   for (const FileEdits& file : spec.files) {
     for (const Edit& edit : file.edits) {
-      bool leansOnRecord = edit.kind == Kind::replace || (edit.kind == Kind::insert && !edit.guarded && edit.end > 0);
+      bool leansOnRecord = edit.kind == Kind::replace || edit.needsEarlierRead();
 
       if (holder || !spec.queries.empty() || !leansOnRecord) continue;
 
@@ -154,17 +154,21 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     entries.push_back(std::move(file));
   }
 
-  // A write needs what the key had read before this call, which the call's own reads then add to, so the stored lines of each file written are kept aside.
+  // Queries add to the key's record. Keep the old lines only for files a write or unguarded number can use.
   Seen earlier;
 
   for (const FileEdits& file : entries) {
-    if (!holder || !file.write) continue;
+    if (!holder || spec.queries.empty()) break;
+
+    if (!file.write && std::none_of(file.edits.begin(), file.edits.end(), [](const Edit& edit) { return edit.needsEarlierRead(); })) continue;
 
     std::error_code failure;
     auto stored = holder->seen.find(std::filesystem::canonical(file.path, failure).string());
 
-    if (stored != holder->seen.end()) earlier.insert(*stored);
+    if (stored != holder->seen.end()) earlier.try_emplace(stored->first, stored->second);
   }
+
+  const Seen* prior = spec.queries.empty() && holder ? &holder->seen : &earlier;
 
   // % with no find before it stands for the key's find from before this call. The call's own finds replace that one, so then it is copied first.
   bool finds = std::any_of(spec.queries.begin(), spec.queries.end(), [](const Query& query) { return query.find; });
@@ -259,7 +263,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     size_t before = errors.size();
 
     if (files[index].write) {
-      loadWrite(files[index], key.empty() ? nullptr : &earlier, document, records[index], errors);
+      loadWrite(files[index], key.empty() ? nullptr : prior, document, records[index], errors);
     } else if (!load(files[index].path, document)) {
       errors.push_back(files[index].path + ": cannot read");
     }
@@ -281,7 +285,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     if (files[index].write) continue;
 
     records[index] = loadRecord(holder ? &holder->seen : nullptr, document);
-    validate(files[index], document, records[index], errors, refused);
+    validate(files[index], document, records[index], spec.queries.empty() ? nullptr : prior, errors, refused);
   }
 
   // A file this call makes can't also be the folder of another one it makes.

@@ -1,0 +1,38 @@
+A find in this call can support guards, but only an earlier call can supply an unguarded number.
+-- file prefs --
+one
+two
+three
+-- call --
+@@ find prefs
+two
+@@ prefs 2
+@@ 2+
+extra
+-- error --
+== prefs
+2	two
+prefs:2 was not read
+prefs:2 was not read
+-- want prefs --
+one
+two
+three
+-- call --
+@@ read prefs
+@@ prefs 1 one
+ONE
+@@ 2
+TWO
+-- reply --
+1	one
+2	two
+3	three
+prefs:
+1	ONE
+2	TWO
+3	three
+-- want prefs --
+ONE
+TWO
+three

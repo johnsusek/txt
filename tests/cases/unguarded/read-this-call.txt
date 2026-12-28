@@ -1,0 +1,81 @@
+An unguarded number needs a read before this call. A refused call's queries count next time.
+-- file prefs --
+one
+two
+three
+-- call as none --
+@@ read prefs
+@@ prefs 1-2
+ONE
+-- error --
+key KEY
+1	one
+2	two
+3	three
+prefs:1 was not read
+-- call --
+@@ read prefs
+@@ prefs 2+
+middle
+-- error --
+1	one
+2	two
+3	three
+prefs:2 was not read
+-- want prefs --
+one
+two
+three
+-- call --
+@@ prefs 2+
+middle
+-- reply --
+prefs: +1 from 3
+1	one
+2	two
+3	middle
+4	three
+-- want prefs --
+one
+two
+middle
+three
+-- file prefs --
+new
+one
+two
+middle
+three
+-- call --
+@@ prefs 2
+TWO
+@@ read prefs
+-- error --
+1	new
+2	one
+3	two
+4	middle
+5	three
+prefs:2 has to be read again: line 1 changed since it was read
+-- want prefs --
+new
+one
+two
+middle
+three
+-- call --
+@@ prefs 3
+TWO
+-- reply --
+prefs:
+1	new
+2	one
+3	TWO
+4	middle
+5	three
+-- want prefs --
+new
+one
+TWO
+middle
+three

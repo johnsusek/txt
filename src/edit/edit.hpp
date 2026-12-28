@@ -29,7 +29,7 @@ std::vector<Hit> swapHits(const Edit& edit, const std::string& line);
 bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const Held* earlier, std::vector<FileEdits>& files, std::string& error);
 
 // Checks every numbered edit against the file and sorts the edits by line, *~ first. refused gets the header of each edit that added to errors.
-void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors, std::vector<size_t>& refused);
+void validate(FileEdits& file, const Document& document, const Record& record, const Seen* earlier, std::vector<std::string>& errors, std::vector<size_t>& refused);
 
 // Rebuilds the document's lines and its record in memory, fills written in file order, and returns the report. refused gets the header of each *~ that added to errors.
 std::string apply(const FileEdits& file, Document& document, Record& record, std::vector<Written>& written, std::vector<std::string>& errors, std::vector<size_t>& refused);

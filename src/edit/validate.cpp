@@ -404,7 +404,9 @@ static void checkEdit(const std::string& path, const Document& document, const R
 // A mistyped % :~ fails on every line its find matched, in every file, so its header is refused this many times and the rest of its lines go unchecked.
 constexpr size_t foundLimit = 10;
 
-void validate(FileEdits& file, const Document& document, const Record& record, std::vector<std::string>& errors, std::vector<size_t>& refused) {
+void validate(FileEdits& file, const Document& document, const Record& record, const Seen* earlier, std::vector<std::string>& errors, std::vector<size_t>& refused) {
+  std::optional<Record> prior;
+
   for (Edit& edit : file.edits) {
     size_t failures = edit.foundHash ? std::count(refused.begin(), refused.end(), edit.header) : 0;
 
@@ -417,7 +419,11 @@ void validate(FileEdits& file, const Document& document, const Record& record, s
     }
 
     size_t before = errors.size();
-    checkEdit(file.path, document, record, edit, errors);
+    bool needsPrior = earlier && edit.needsEarlierRead();
+
+    if (needsPrior && !prior) prior = loadRecord(earlier, document);
+
+    checkEdit(file.path, document, needsPrior ? *prior : record, edit, errors);
 
     if (errors.size() > before) refused.push_back(edit.header);
   }

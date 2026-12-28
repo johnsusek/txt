@@ -37,6 +37,8 @@ struct Edit {
   bool finalBlank = false;
   size_t gap = 0;
   size_t header = 0;
+
+  bool needsEarlierRead() const { return !guarded && (kind == Kind::replace || (kind == Kind::insert && end > 0)); }
 };
 
 // The edits for one file, or a whole new text for it. A path of % stands for every file the find numbered `find` matched,
