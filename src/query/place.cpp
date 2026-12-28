@@ -131,7 +131,7 @@ static bool fits(const Glob& glob, size_t index, std::string_view path, size_t a
   const Piece& piece = glob[index];
   size_t tried = index * (path.size() + 1) + at;
 
-  if (piece.kind == Piece::Kind::text) return path.compare(at, piece.text.size(), piece.text) == 0 && fits(glob, index + 1, path, at + piece.text.size(), failed);
+  if (piece.kind == Piece::Kind::text) return path.substr(at).starts_with(piece.text) && fits(glob, index + 1, path, at + piece.text.size(), failed);
 
   if (failed[tried]) return false;
 
@@ -229,7 +229,10 @@ static bool walk(Walk& state, const std::string& folder, const fs::path& resolve
 
   state.rules.resize(held);
 
-  if (!failure || failure == std::errc::permission_denied || failure == std::errc::operation_not_permitted || failure == std::errc::no_such_file_or_directory) return true;
+  bool closed = failure == std::errc::permission_denied || failure == std::errc::operation_not_permitted;
+  bool deleted = failure == std::errc::no_such_file_or_directory;
+
+  if (!failure || closed || deleted) return true;
 
   state.error = folder + ": cannot list: " + failure.message();
   return false;

@@ -23,12 +23,12 @@ static bool fail(const std::vector<std::string>& errors, std::ostream& output) {
 
 // Prints why a call was refused and holds the edits of it that passed under the key, minting one for a call without,
 // so the next call can send "@@ again" and only the refused edits. A % header is one edit, so a refusal anywhere drops all it made.
-static bool refuse(const std::vector<std::string>& errors, const std::vector<size_t>& refused, std::vector<FileEdits> files, Held* holder, Keys& keys, std::ostream& output) {
+static bool refuse(const Refusals& refusals, std::vector<FileEdits> files, Held* holder, Keys& keys, std::ostream& output) {
   std::set<size_t> headers;
   std::set<size_t> kept;
-  auto dropped = [&](size_t header) { return std::ranges::find(refused, header) != refused.end(); };
+  auto dropped = [&](size_t header) { return std::ranges::find(refusals.headers, header) != refusals.headers.end(); };
 
-  fail(errors, output);
+  fail(refusals.errors, output);
 
   if (holder) holder->pending.clear();
 
@@ -55,7 +55,7 @@ static bool refuse(const std::vector<std::string>& errors, const std::vector<siz
 
   std::erase_if(files, [](const FileEdits& file) { return file.edits.empty() && !file.write; });
 
-  if (files.empty() || refused.empty()) return false;
+  if (files.empty() || refusals.headers.empty()) return false;
 
   std::string named;
 
@@ -66,7 +66,8 @@ static bool refuse(const std::vector<std::string>& errors, const std::vector<siz
   }
 
   holder->pending = std::move(files);
-  output << "nothing edited; " << kept.size() << " of " << headers.size() << " edits passed and are held" << named << ": send \"@@ again\", then only the refused ones, corrected\n";
+  output << "nothing edited; " << kept.size() << " of " << headers.size() << " edits passed and are held" << named;
+  output << ": send \"@@ again\", then only the refused ones, corrected\n";
   return false;
 }
 
@@ -183,7 +184,7 @@ static void printRecalled(const LastFind& recalled, std::ostream& output) {
 
 // Runs the call's reads and finds and keeps its last find under the key. A find that failed matched less than its place holds,
 // so it is kept only to refuse the next %.
-static bool runAndKeep(const std::vector<Query>& queries, Held& holder, std::vector<std::vector<Found>>& found, std::ostream& output) {
+static bool runAndKeep(const std::vector<Query>& queries, Held& holder, FoundByQuery& found, std::ostream& output) {
   std::vector<bool> passed;
   bool succeeded = runQueries(queries, holder.seen, output, found, passed);
 
@@ -215,17 +216,16 @@ struct Batch {
   std::vector<Record> records;
   std::vector<std::string> reports;
   std::vector<std::vector<Written>> written;
-  std::vector<std::string> errors;
-  std::vector<size_t> refused;
+  Refusals refusals;
 };
 
 static void refuseFile(Batch& batch, const FileEdits& file, const std::string& message) {
-  batch.errors.push_back(message);
+  batch.refusals.errors.push_back(message);
 
-  if (file.write) batch.refused.push_back(file.header);
+  if (file.write) batch.refusals.headers.push_back(file.header);
 
   for (const Edit& edit : file.edits) {
-    batch.refused.push_back(edit.header);
+    batch.refusals.headers.push_back(edit.header);
   }
 }
 
@@ -263,7 +263,7 @@ static void loadFiles(Batch& batch, const Seen* seen, const Seen* beforeWrite, c
     if (file.write) continue;
 
     batch.records[index] = loadRecord(seen, document);
-    validate(file, document, batch.records[index], beforeQueries, batch.errors, batch.refused);
+    validate(file, document, batch.records[index], beforeQueries, batch.refusals);
 
     // A later read can grant permission to edit the same numbers over different text. Keep the original hashes for @@ again.
     for (Edit& edit : batch.sent[index].edits) {
@@ -299,7 +299,9 @@ static void applyEdits(Batch& batch) {
   batch.written.resize(batch.files.size());
 
   for (size_t index = 0; index < batch.files.size(); index++) {
-    if (!batch.files[index].write) batch.reports[index] = apply(batch.files[index], batch.documents[index], batch.records[index], batch.written[index], batch.errors, batch.refused);
+    if (batch.files[index].write) continue;
+
+    batch.reports[index] = apply(batch.files[index], batch.documents[index], batch.records[index], batch.written[index], batch.refusals);
   }
 }
 
@@ -388,7 +390,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     output << "key " << minted << "\n";
   }
 
-  std::vector<std::vector<Found>> found;
+  FoundByQuery found;
 
   if (!spec.queries.empty() && !runAndKeep(spec.queries, *holder, found, output)) {
     if (!entries.empty()) output << "nothing edited, since a read or find failed\n";
@@ -414,9 +416,9 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   loadFiles(batch, holder ? &holder->seen : nullptr, key.empty() ? nullptr : prior, spec.queries.empty() ? nullptr : prior);
   checkFolders(batch);
 
-  if (batch.errors.empty()) applyEdits(batch);
+  if (batch.refusals.errors.empty()) applyEdits(batch);
 
-  if (!batch.errors.empty()) return refuse(batch.errors, batch.refused, std::move(batch.sent), holder, keys, output);
+  if (!batch.refusals.errors.empty()) return refuse(batch.refusals, std::move(batch.sent), holder, keys, output);
 
   if (!commit(batch.documents, error)) return fail({error}, output);
 

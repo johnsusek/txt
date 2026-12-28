@@ -11,7 +11,8 @@ static bool fitsFind(const Edit& edit, std::span<const Found> hits, std::string&
   bool listing = std::ranges::all_of(hits, [](const Found& hit) { return hit.lines.empty(); });
 
   if ((std::holds_alternative<Insert>(edit.kind) || std::holds_alternative<Append>(edit.kind)) && unprinted > 0) {
-    error = "%: " + edit.label + " needs every file of the find printed, and " + std::to_string(unprinted) + " of " + std::to_string(hits.size()) + " were not; narrow the find";
+    std::string share = std::to_string(unprinted) + " of " + std::to_string(hits.size());
+    error = "%: " + edit.label + " needs every file of the find printed, and " + share + " were not; narrow the find";
   } else if (std::holds_alternative<SwapFound>(edit.kind) && listing) {
     error = "%: " + edit.label + " needs a find with text";
   }
@@ -21,7 +22,7 @@ static bool fitsFind(const Edit& edit, std::span<const Found> hits, std::string&
 
 // Puts % edits on the files their find matched and gathers every file's edits into one entry: *~, 0+ and $+ are copied to each file,
 // and :~ becomes N~ on each matched line, holding the hash the line had when the find ran.
-bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const LastFind* earlier, std::vector<FileEdits>& files, std::string& error) {
+bool expandFound(const std::vector<FileEdits>& entries, const FoundByQuery& found, const LastFind* earlier, std::vector<FileEdits>& files, std::string& error) {
   std::unordered_map<std::string, size_t> places;
 
   auto entry = [&](const std::string& path) -> FileEdits& {

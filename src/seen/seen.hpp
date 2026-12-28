@@ -38,6 +38,9 @@ struct Found {
 
 enum class Remembered { absent, held, used, failed };
 
+// What each query of a call matched, by the query's index.
+using FoundByQuery = std::vector<std::vector<Found>>;
+
 // A key's last find, which % with no find before it stands for until a call writes to a file the find matched.
 // A find that could not read all of its place is failed, and % refuses it. name is what the reply calls the find.
 struct LastFind {

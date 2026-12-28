@@ -203,7 +203,7 @@ static std::string brokenOff(Lines lines, Lines wanted, const Search& found, boo
 
   if (indentation) return message + " has other indentation";
 
-  if (trimmed(whole) == trimmed(want)) return message + (indent(whole) == indent(want) ? " has other trailing whitespace" : " has other indentation and trailing whitespace");
+  if (trimmed(whole) == trimmed(want)) return message + " has other " + (indent(whole) == indent(want) ? "" : "indentation and ") + "trailing whitespace";
 
   return message + " is \"" + trimmed(whole).substr(0, 60) + "\" where it has \"" + wantStart + "\"";
 }
@@ -290,7 +290,9 @@ static void placeBlock(const std::string& path, const Document& document, Edit& 
     Search bottom = search(lines, below, from, false, true);
 
     if (bottom.places.empty()) {
-      errors.push_back(path + ": swap's lines above @@ ... are at line " + std::to_string(index + 1) + ", and nothing below fits the lines under it, the first of which is \"" + trimmed(below[0]).substr(0, 60) + "\"");
+      std::string place = path + ": swap's lines above @@ ... are at line " + std::to_string(index + 1);
+      std::string lead = trimmed(below[0]).substr(0, 60);
+      errors.push_back(place + ", and nothing below fits the lines under it, the first of which is \"" + lead + "\"");
       return;
     }
 
@@ -334,7 +336,8 @@ static void checkEdit(const std::string& path, const Document& document, const R
 
   if (std::holds_alternative<SwapAll>(edit.kind)) return;
 
-  // An append goes after the last line, wherever that is now, so it needs no guard and no read. It stays an append, which sorts after any other insertion there.
+  // An append goes after the last line, wherever that is now, so it needs no guard and no read.
+  // It stays an append, which sorts after any other insertion there.
   if (std::holds_alternative<Append>(edit.kind)) {
     edit.start = count + 1;
     edit.end = count;
@@ -405,32 +408,34 @@ static void checkEdit(const std::string& path, const Document& document, const R
 // A mistyped % :~ fails on every line its find matched, in every file, so its header is refused this many times and the rest of its lines go unchecked.
 constexpr size_t foundLimit = 10;
 
-void validate(FileEdits& file, const Document& document, const Record& record, const Seen* earlier, std::vector<std::string>& errors, std::vector<size_t>& refused) {
+void validate(FileEdits& file, const Document& document, const Record& record, const Seen* earlier, Refusals& refusals) {
   std::optional<Record> prior;
 
   for (Edit& edit : file.edits) {
     const SwapLine* swap = std::get_if<SwapLine>(&edit.kind);
-    size_t failures = swap && swap->foundHash ? std::ranges::count(refused, edit.header) : 0;
+    size_t failures = swap && swap->foundHash ? std::ranges::count(refusals.headers, edit.header) : 0;
 
     if (failures > foundLimit) continue;
 
     if (failures == foundLimit) {
-      errors.push_back(std::string("%: :~") + (swap->regex ? "/" : "") + " fits none of those " + std::to_string(foundLimit) + " lines, and its other lines were not checked");
-      refused.push_back(edit.header);
+      std::string label = swap->regex ? "%: :~/" : "%: :~";
+      refusals.errors.push_back(label + " fits none of those " + std::to_string(foundLimit) + " lines, and its other lines were not checked");
+      refusals.headers.push_back(edit.header);
       continue;
     }
 
-    size_t before = errors.size();
+    size_t before = refusals.errors.size();
     bool needsPrior = earlier && edit.needsEarlierRead();
 
     if (needsPrior && !prior) prior = loadRecord(earlier, document);
 
-    checkEdit(file.path, document, needsPrior ? *prior : record, edit, errors);
+    checkEdit(file.path, document, needsPrior ? *prior : record, edit, refusals.errors);
 
-    if (errors.size() > before) refused.push_back(edit.header);
+    if (refusals.errors.size() > before) refusals.headers.push_back(edit.header);
   }
 
-  // *~ has no lines of its own and sorts first, in the order given. An insertion sorts ahead of a replacement that starts on the line after it, and $+ after N+ of the last line.
+  // *~ has no lines of its own and sorts first, in the order given. An insertion sorts ahead of a replacement that starts on the line after it,
+  // and $+ after N+ of the last line.
   std::ranges::stable_sort(file.edits, [](const Edit& left, const Edit& right) {
     if (left.start != right.start) return left.start < right.start;
 
@@ -448,8 +453,8 @@ void validate(FileEdits& file, const Document& document, const Record& record, c
 
     if (edit.start > above.end) continue;
 
-    errors.push_back(file.path + ": " + edit.label + " overlaps " + above.label);
-    refused.push_back(edit.header);
+    refusals.errors.push_back(file.path + ": " + edit.label + " overlaps " + above.label);
+    refusals.headers.push_back(edit.header);
   }
 }
 

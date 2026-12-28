@@ -27,7 +27,8 @@ constexpr std::string_view byteOrderMark = "\xEF\xBB\xBF";
 // Fills the document from the file a path leads to, symbolic links followed.
 [[nodiscard]] bool load(const std::string& name, Document& document);
 
-// The two halves of load, for a find, which drops most files on their text alone: loadText fills all but the lines, holding only the head of a binary file, and splitLines fills those.
+// The two halves of load, for a find, which drops most files on their text alone: loadText fills all but the lines,
+// holding only the head of a binary file, and splitLines fills those.
 [[nodiscard]] bool loadText(const std::string& name, const std::string& resolved, Document& document);
 void splitLines(Document& document);
 

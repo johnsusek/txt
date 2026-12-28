@@ -26,7 +26,8 @@ static const json tool = {
     {"type", "object"},
     {"properties", {
       {"spec", {{"type", "string"}, {"description", "One or more @@ headers, each with the lines it takes under it, and no line break after the last line."}}},
-      {"key", {{"type", "string"}, {"description", "The key an earlier read or find printed. Pass it on every later call, and never hand it to another agent, which gets its own."}}}
+      {"key", {{"type", "string"}, {"description", "The key an earlier read or find printed. "
+        "Pass it on every later call, and never hand it to another agent, which gets its own."}}}
     }},
     {"required", json::array({"spec"})}
   }},

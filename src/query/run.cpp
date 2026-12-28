@@ -306,7 +306,7 @@ static bool runFind(const Find& find, Seen& seen, std::ostream& output, std::vec
   return run.succeeded;
 }
 
-bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found, std::vector<bool>& passed) {
+bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, FoundByQuery& found, std::vector<bool>& passed) {
   found.assign(queries.size(), {});
   passed.assign(queries.size(), false);
 

@@ -41,8 +41,9 @@ void loadIgnoreAbove(const std::string& start, std::vector<IgnoreRule>& rules);
 [[nodiscard]] bool ignored(const std::vector<IgnoreRule>& rules, const std::string& below, const std::string& name, bool folder);
 
 // Runs work(index) on worker threads for every index below count, and take(index) on the calling thread for each index in order, once its work is done.
-// work returns how many bytes it left for its take to hold. The workers stay near the last index taken, and once those bytes pass a limit they start only the index
-// the caller waits for, which bounds what the caller holds for the ones not taken yet. A take that returns false ends the run, and so does this.
+// work returns how many bytes it left for its take to hold. The workers stay near the last index taken, and once those bytes pass a limit
+// they start only the index the caller waits for, which bounds what the caller holds for the ones not taken yet.
+// A take that returns false ends the run, and so does this.
 bool runOrdered(size_t count, const std::function<size_t(size_t)>& work, const std::function<bool(size_t)>& take);
 
 // The numbers of the lines inside ranges that outline a document: in a Markdown file its headings, and in any other the lines that open
@@ -56,7 +57,8 @@ constexpr size_t blockLimit = 40;
 [[nodiscard]] Range block(const Document& document, size_t number);
 
 // Runs a spec's reads and finds in order, writing what they show to output and recording it in seen.
-// found[index] holds what the query at that index matched, and passed[index] whether it ran without failing. Returns false if any of them failed; the rest still run.
-[[nodiscard]] bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, std::vector<std::vector<Found>>& found, std::vector<bool>& passed);
+// found[index] holds what the query at that index matched, and passed[index] whether it ran without failing.
+// Returns false if any of them failed; the rest still run.
+[[nodiscard]] bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& output, FoundByQuery& found, std::vector<bool>& passed);
 
 }

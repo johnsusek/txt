@@ -164,8 +164,10 @@ static std::string check(const std::string& text, const std::string& old, const 
   std::string now = written.str();
   std::optional<std::string> expected = model(text, old, replacement);
 
+  std::string wanted = expected ? shown(*expected) : "refused";
+
   auto fail = [&](const std::string& why) {
-    report(why, {{"file", shown(text)}, {"spec", shown(spec)}, {"reply", shown(output.str())}, {"after", shown(now)}, {"model", expected ? shown(*expected) : "refused"}});
+    report(why, {{"file", shown(text)}, {"spec", shown(spec)}, {"reply", shown(output.str())}, {"after", shown(now)}, {"model", wanted}});
   };
 
   size_t entries = std::distance(std::filesystem::directory_iterator(folder), std::filesystem::directory_iterator());
@@ -228,9 +230,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t size) {
 
   std::string back = check(after, replacement, old);
 
-  if (back != text) report("swapping back did not restore the file", {{"file", shown(text)}, {"old", shown(old)}, {"new", shown(replacement)}, {"after", shown(after)}, {"back", shown(back)}});
+  if (back == text) return 0;
 
-  return 0;
+  std::string swapped = shown(old) + " for " + shown(replacement);
+  report("swapping back did not restore the file", {{"file", shown(text)}, {"swap", swapped}, {"after", shown(after)}, {"back", shown(back)}});
 }
 
 }
