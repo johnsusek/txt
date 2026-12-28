@@ -104,9 +104,8 @@ static std::string swapEverywhere(const FileEdits& file, Draft& draft, Refusals&
       }
 
       // Hits of one *~ never overlap each other, so only those of the ones before it are checked.
-      auto clash = std::ranges::find_if(taken, [&](const Hit& other) {
-        return std::ranges::any_of(hits, [&](const Hit& hit) { return hit.position < other.end() && other.position < hit.end(); });
-      });
+      auto clashes = [&](const Hit& other) { return std::ranges::any_of(hits, [&](const Hit& hit) { return hit.overlaps(other); }); };
+      auto clash = std::ranges::find_if(taken, clashes);
 
       if (clash != taken.end()) {
         const Sweep& other = *takers[clash - taken.begin()];

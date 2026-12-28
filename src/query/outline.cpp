@@ -14,10 +14,8 @@ struct Entry {
 };
 
 // A line that starts with one of these opens a branch or a loop, which names nothing a reader would look for.
-constexpr std::array<std::string_view, 23> controlWords = {
-  "if", "else", "elif", "for", "foreach", "while", "do", "switch", "case", "default", "try", "catch",
-  "except", "finally", "guard", "with", "match", "when", "unless", "until", "repeat", "defer", "return",
-};
+constexpr std::array<std::string_view, 23> controlWords = {"if", "else", "elif", "for", "foreach", "while", "do", "switch", "case", "default", "try", "catch",
+  "except", "finally", "guard", "with", "match", "when", "unless", "until", "repeat", "defer", "return"};
 
 constexpr std::string_view closers = ")}]";
 

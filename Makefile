@@ -66,6 +66,13 @@ $(fuzzed)/objects/vendor/%.o: vendor/%.c
 
 -include $(fuzzObjects:.o=.d)
 
+# Formats src and fuzz by .clang-format, and checks src by .clang-tidy, both with Homebrew's LLVM.
+format:
+	$(llvm)/clang-format -i $(shell find src fuzz -name '*.[ch]pp')
+
+lint: compile_commands.json
+	$(llvm)/run-clang-tidy -clang-tidy-binary $(llvm)/clang-tidy -p . -quiet -warnings-as-errors='*'
+
 # Mutation testing with Mull, whose plugin needs Homebrew's LLVM too. Every mutant runs against tests/test.sh, then each fuzz target replays its
 # corpus from make fuzz. They share one cache, so a fuzz target only runs the mutants still alive, and the ones nothing kills land in $(report).
 mull ?= $(HOME)/.local/mull
@@ -113,4 +120,4 @@ $(mutated)/fuzz/objects/vendor/%.o: vendor/%.c
 
 -include $(mutatedObjects:.o=.d) $(mutatedFuzzObjects:.o=.d)
 
-.PHONY: test sanitize fuzz mutate compile_commands.json
+.PHONY: test sanitize fuzz format lint mutate compile_commands.json

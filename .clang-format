@@ -3,9 +3,11 @@ Standard: c++20
 ColumnLimit: 160
 ContinuationIndentWidth: 2
 PointerAlignment: Left
+AlignAfterOpenBracket: DontAlign
 AlignOperands: DontAlign
 AllowShortIfStatementsOnASingleLine: AllIfsAndElse
 AllowShortFunctionsOnASingleLine: All
 BreakTemplateDeclarations: Yes
 ReflowComments: Never
 SortIncludes: Never
+FixNamespaceComments: false

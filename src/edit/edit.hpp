@@ -17,6 +17,7 @@ struct Hit {
   std::string text;
 
   size_t end() const { return position + length; }
+  bool overlaps(const Hit& other) const { return position < other.end() && other.position < end(); }
 };
 
 // The lines one edit wrote, by their numbers after the call. An edit that only removed lines has a count of 0 and the number of the line

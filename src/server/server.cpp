@@ -18,6 +18,7 @@ static const std::string versionField = "io.modelcontextprotocol/protocolVersion
 static const json serverInfo = {{"name", "txt"}, {"version", "0.2.2"}};
 static const json capabilities = {{"tools", json::object()}};
 
+// clang-format off
 static const json tool = {
   {"name", "tool"},
   {"title", "Text editor"},
@@ -33,6 +34,7 @@ static const json tool = {
   }},
   {"annotations", {{"destructiveHint", true}, {"openWorldHint", false}}}
 };
+// clang-format on
 
 static const json none;
 

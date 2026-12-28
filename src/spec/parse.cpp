@@ -6,6 +6,7 @@
 
 namespace txt {
 
+// clang-format off
 const char* instructions = R"(txt reads, searches and edits text files through one tool. Use it where you would otherwise write a sed, perl, awk or Python script, or make several edit calls in a row: one txt call holds any number of edits in any number of files, and nothing is written unless every one of them fits. To replace text you can quote, send `@@ PATH swap`, the old lines, `@@ with` and the new lines; that takes no read and no line numbers first. To see what a long file holds before reading part of it, send `@@ read PATH outline`.)";
 
 const char* usage = R"(Reads, searches and edits text files. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes. One call takes any number of headers, for any number of files.
@@ -61,6 +62,7 @@ FIRST and LAST are optional guards, how lines N and M start, written with ... be
 A / after find or ~ (find/, N~/, *~/, :~/) reads the text as an ECMAScript regex with the u flag, matching within one line. In the new text $1 is its first group and $$ a dollar sign.
 A text line that starts with @@ is written \@@.
 Reads and finds see the files as they were before the call, and edits come after them. The lines a reply prints count as read, so an edit by number needs no read after it.)";
+// clang-format on
 
 std::string trimmed(const std::string& text) {
   size_t first = text.find_first_not_of(" \t\r");

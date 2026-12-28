@@ -247,9 +247,8 @@ static std::string absent(Lines lines, Lines wanted, bool gap) {
   std::string quoted = "\"" + std::string(unindented(want).substr(0, 60)) + "\"";
   std::string message = (anywhere ? "no line holds " : "no line ends with ") + quoted + ", " + which;
 
-  auto close = std::ranges::find_if(lines, [&](const std::string& line) {
-    return anywhere ? line.find(text) != std::string::npos : trimmed(line).ends_with(text);
-  });
+  auto holds = [&](const std::string& line) { return anywhere ? line.find(text) != std::string::npos : trimmed(line).ends_with(text); };
+  auto close = std::ranges::find_if(lines, holds);
 
   if (close == lines.end()) return message;
 
