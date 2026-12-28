@@ -43,7 +43,11 @@ static bool expandBraces(const std::string& glob, std::vector<std::string>& glob
       open = index;
     } else if (character == ',' && depth == 1) {
       commas.push_back(index);
-    } else if (character == '}' && depth > 0 && --depth == 0) {
+    } else if (character == '}' && depth > 0) {
+      depth--;
+
+      if (depth > 0) continue;
+
       commas.push_back(index);
       size_t from = open + 1;
 
@@ -209,7 +213,7 @@ static bool walk(Walk& state, const std::string& folder, const fs::path& resolve
 
     if (!entry.is_regular_file(broken) || ignored(state.rules, below + name, name, false)) continue;
 
-    if (state.trimDot && path.rfind("./", 0) == 0) path = path.substr(2);
+    if (state.trimDot && path.starts_with("./")) path = path.substr(2);
 
     auto fitsPath = [&](const Glob& glob) {
       state.failed.assign(glob.size() * (path.size() + 1), false);

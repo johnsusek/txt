@@ -8,7 +8,7 @@ static bool matches(const std::string& line, const std::string& guard) {
 
   if (guard.empty()) return content.empty();
 
-  return content.rfind(guard, 0) == 0;
+  return content.starts_with(guard);
 }
 
 // The nearest line within 500 that passes the test, or 0. It lets a shifted edit be fixed without reading the file again.

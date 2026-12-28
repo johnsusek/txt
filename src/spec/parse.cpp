@@ -533,7 +533,7 @@ static bool checkEdits(Spec& spec, std::string& error) {
       }
 
       if (swap && swap->regex && !compile(swap->old, true, swap->pattern, error)) {
-        error = file.path + ": " + edit.label + " " + error;
+        error.insert(0, file.path + ": " + edit.label + " ");
         return false;
       }
     }

@@ -8,7 +8,7 @@
 // How many threads work at once, how many indexes past the last one taken they may start on, and how many bytes of finished work may wait to be taken.
 constexpr size_t workerLimit = 4;
 constexpr size_t ahead = 64;
-constexpr size_t heldLimit = 64 * 1024 * 1024;
+constexpr size_t heldLimit = size_t{64} * 1024 * 1024;
 
 bool runOrdered(size_t count, const std::function<size_t(size_t)>& work, const std::function<bool(size_t)>& take) {
   std::vector<std::atomic<bool>> ready(count);

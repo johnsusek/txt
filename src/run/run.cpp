@@ -401,6 +401,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   batch.sent = batch.files;
   std::vector<std::string> paths;
   FolderLocks locks;
+  paths.reserve(batch.files.size());
 
   for (const FileEdits& file : batch.files) {
     paths.push_back(file.path);

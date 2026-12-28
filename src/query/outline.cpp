@@ -100,6 +100,8 @@ std::vector<size_t> outline(const Document& document, const std::vector<Range>& 
     return std::ranges::none_of(ranges, [&](const Range& range) { return entry.number >= range.first && entry.number <= range.second; });
   });
 
+  depths.reserve(entries.size());
+
   for (const Entry& entry : entries) {
     depths.push_back(entry.depth);
   }

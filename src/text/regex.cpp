@@ -18,7 +18,7 @@ extern "C" {
 constexpr size_t pollLimit = TXT_POLL_LIMIT;
 
 // The parser recurses once per nested group or set, so nesting this deep is refused before it runs off the stack.
-constexpr ptrdiff_t stackLimit = 128 * 1024;
+constexpr ptrdiff_t stackLimit = ptrdiff_t{128} * 1024;
 
 // What libregexp's hooks get as their opaque pointer: where the stack stood when the call began, and the polls so far.
 struct Budget {

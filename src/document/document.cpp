@@ -286,8 +286,9 @@ bool commit(const std::vector<Document>& documents, std::string& error) {
   }
 
   // Only undo successful mkdirs, in reverse order. rmdir leaves files and links alone.
-  for (auto folder = folders.rbegin(); folder != folders.rend(); folder++) {
-    rmdir(folder->c_str());
+  while (!folders.empty()) {
+    rmdir(folders.back().c_str());
+    folders.pop_back();
   }
 
   return false;

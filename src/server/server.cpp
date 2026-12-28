@@ -129,10 +129,10 @@ static json answer(const json& request, Keys& keys) {
   return reply;
 }
 
-int main() {
+// Answers each request line on stdin until it closes.
+static void serve() {
   Keys keys;
   std::string line;
-  raiseFileLimit();
 
   while (std::getline(std::cin, line)) {
     if (blank(line)) continue;
@@ -153,7 +153,19 @@ int main() {
 
     reply["jsonrpc"] = "2.0";
     reply["id"] = member(request, "id");
-    std::cout << reply.dump(-1, ' ', false, json::error_handler_t::replace) << std::endl;
+    std::cout << reply.dump(-1, ' ', false, json::error_handler_t::replace) << "\n" << std::flush;
+  }
+}
+
+// Bad input throws nothing past answer, so only running out of memory ends the server early, and it says so on its way out.
+int main() {
+  raiseFileLimit();
+
+  try {
+    serve();
+  } catch (const std::exception& failure) {
+    std::cerr << "txt failed: " << failure.what() << "\n";
+    return 1;
   }
 
   return 0;
