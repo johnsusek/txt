@@ -11,6 +11,8 @@
 #include <sstream>
 #include <unordered_map>
 
+namespace txt {
+
 static bool fail(const std::vector<std::string>& errors, std::ostream& output) {
   for (const std::string& message : errors) {
     output << message << "\n";
@@ -422,4 +424,6 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
 
   reportEdits(batch, holder, output);
   return true;
+}
+
 }

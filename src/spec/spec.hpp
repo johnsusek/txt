@@ -10,6 +10,8 @@
 #include <variant>
 #include <vector>
 
+namespace txt {
+
 // N or N-M. An unguarded one has neither guard, and one of a single line has no lastGuard.
 struct Replace {
   std::optional<std::string> firstGuard = {};
@@ -140,3 +142,5 @@ extern const char* instructions;
 [[nodiscard]] std::string trimmed(const std::string& text);
 [[nodiscard]] bool blank(std::string_view text);
 [[nodiscard]] bool readSpec(std::istream& input, Spec& spec, std::string& error);
+
+}

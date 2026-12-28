@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+namespace txt {
+
 // An ECMAScript regex compiled in u mode by QuickJS's libregexp, which runs over a line's code points. runs are the pieces of text
 // every match holds, in order, so a line without them all is passed over without running the regex.
 struct Regex {
@@ -33,3 +35,5 @@ struct RegexFailure : std::runtime_error {
 
 // The new text for one match, read as JavaScript's GetSubstitution reads it: $$, $&, $`, $', $1 to $99 and $<name>.
 std::string substituted(const Regex& regex, const Match& match, std::string_view line, std::string_view replacement);
+
+}

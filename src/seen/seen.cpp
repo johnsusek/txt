@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <ostream>
 
+namespace txt {
+
 uint64_t lineHash(std::string_view line) {
   uint64_t hash = 14695981039346656037ull;
 
@@ -54,4 +56,6 @@ void printLine(std::ostream& output, const Document& document, size_t number, Re
   output << (width < line.size() ? "..." : "") << "\n";
 
   if (width == line.size()) record.lines[number - 1] |= markBits;
+}
+
 }

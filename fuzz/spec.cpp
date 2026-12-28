@@ -4,6 +4,8 @@
 
 #include <sstream>
 
+namespace txt {
+
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t size) {
   std::string text(reinterpret_cast<const char*>(bytes), size);
 
@@ -17,4 +19,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t size) {
   if (parsed == error.empty()) return 0;
 
   report("readSpec's result disagrees with its error", {{"spec", shown(text)}, {"parsed", parsed ? "yes" : "no"}, {"error", shown(error)}});
+}
+
 }

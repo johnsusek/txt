@@ -10,6 +10,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+namespace txt {
+
 // A NUL byte in a file's first this many bytes marks it as binary.
 constexpr size_t binaryHead = 8000;
 
@@ -292,4 +294,6 @@ bool commit(const std::vector<Document>& documents, std::string& error) {
   }
 
   return false;
+}
+
 }

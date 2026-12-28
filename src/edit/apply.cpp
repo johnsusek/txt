@@ -3,6 +3,8 @@
 
 #include <algorithm>
 
+namespace txt {
+
 std::vector<Hit> swapHits(const SwapText& swap, std::string_view line) {
   std::vector<Hit> hits;
 
@@ -224,4 +226,6 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
   document.lines = std::move(result);
   record.lines = std::move(entries);
   return report;
+}
+
 }

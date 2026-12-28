@@ -4,6 +4,8 @@
 #include <fstream>
 #include <string_view>
 
+namespace txt {
+
 namespace fs = std::filesystem;
 
 // Matches a .gitignore pattern against a path: * and ? stay inside one folder, **/ crosses any number of them, a trailing ** takes all that is left,
@@ -138,4 +140,6 @@ bool ignored(const std::vector<IgnoreRule>& rules, const std::string& below, con
   }
 
   return result;
+}
+
 }

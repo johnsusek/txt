@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <unordered_map>
 
+namespace txt {
+
 // Checks that a % edit can go on the files its find matched: 0+ and $+ need every file printed, and :~ needs lines.
 static bool fitsFind(const Edit& edit, std::span<const Found> hits, std::string& error) {
   size_t unprinted = std::ranges::count_if(hits, [](const Found& hit) { return !hit.printed; });
@@ -104,4 +106,6 @@ bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::v
   }
 
   return true;
+}
+
 }

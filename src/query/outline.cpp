@@ -6,6 +6,8 @@
 #include <span>
 #include <string_view>
 
+namespace txt {
+
 struct Entry {
   size_t number;
   size_t depth;
@@ -183,4 +185,6 @@ Range block(const Document& document, size_t number) {
   }
 
   return best;
+}
+
 }

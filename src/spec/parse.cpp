@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <istream>
 
+namespace txt {
+
 const char* instructions = R"(txt reads, searches and edits text files through one tool. Use it where you would otherwise write a sed, perl, awk or Python script, or make several edit calls in a row: one txt call holds any number of edits in any number of files, and nothing is written unless every one of them fits. To replace text you can quote, send `@@ PATH swap`, the old lines, `@@ with` and the new lines; that takes no read and no line numbers first. To see what a long file holds before reading part of it, send `@@ read PATH outline`.)";
 
 const char* usage = R"(Reads, searches and edits text files. `spec` holds one or more headers, each on a line that starts with @@, and under each header the lines it takes. One call takes any number of headers, for any number of files.
@@ -587,4 +589,6 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
   if (!finishHeader(parser, true)) return failAt(headerLine);
 
   return checkEdits(spec, error);
+}
+
 }

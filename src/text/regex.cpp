@@ -9,6 +9,8 @@ extern "C" {
 #include "quickjs/libregexp.h"
 }
 
+namespace txt {
+
 // libregexp polls every 10,000 steps, so this many polls is about a second of matching on one line before it is refused.
 // The fuzz build sets a lower one, so patterns that backtrack give up fast and the fuzzer moves on.
 #ifndef TXT_POLL_LIMIT
@@ -300,4 +302,6 @@ std::string substituted(const Regex& regex, const Match& match, std::string_view
   }
 
   return result;
+}
+
 }

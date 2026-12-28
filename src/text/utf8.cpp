@@ -1,5 +1,7 @@
 #include "text/utf8.hpp"
 
+namespace txt {
+
 char32_t nextPoint(std::string_view text, size_t& index) {
   unsigned char lead = text[index];
   size_t length = 0;
@@ -38,4 +40,6 @@ char32_t nextPoint(std::string_view text, size_t& index) {
 
   index += length;
   return point;
+}
+
 }

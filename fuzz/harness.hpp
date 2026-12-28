@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+namespace txt {
+
 // Text with every byte outside printable ASCII written as \xHH, so a failure shows exactly what was in the file.
 inline std::string shown(const std::string& text) {
   std::string result = "\"";
@@ -42,4 +44,6 @@ inline bool sendable(const std::string& text) {
   }
 
   std::abort();
+}
+
 }

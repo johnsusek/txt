@@ -5,6 +5,8 @@
 #include <exception>
 #include <thread>
 
+namespace txt {
+
 // How many threads work at once, how many indexes past the last one taken they may start on, and how many bytes of finished work may wait to be taken.
 constexpr size_t workerLimit = 4;
 constexpr size_t ahead = 64;
@@ -81,4 +83,6 @@ bool runOrdered(size_t count, const std::function<size_t(size_t)>& work, const s
   if (failure) std::rethrow_exception(failure);
 
   return !stopped;
+}
+
 }

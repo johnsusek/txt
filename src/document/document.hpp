@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+namespace txt {
+
 struct Document {
   std::string name;
   std::string path;
@@ -46,3 +48,5 @@ struct FolderLocks {
 
 // Writes every document or none, and none if any file changed since it was loaded.
 [[nodiscard]] bool commit(const std::vector<Document>& documents, std::string& error);
+
+}

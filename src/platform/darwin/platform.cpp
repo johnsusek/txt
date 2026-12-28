@@ -9,6 +9,8 @@
 #include <sys/syslimits.h>
 #include <unistd.h>
 
+namespace txt {
+
 bool copyMetadata(const std::string& original, const std::string& copy) {
   return copyfile(original.c_str(), copy.c_str(), nullptr, COPYFILE_XATTR | COPYFILE_ACL) == 0;
 }
@@ -35,4 +37,6 @@ void raiseFileLimit() {
 
   limit.rlim_cur = std::min<rlim_t>(limit.rlim_max, OPEN_MAX);
   setrlimit(RLIMIT_NOFILE, &limit);
+}
+
 }

@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <vector>
 
+namespace txt {
+
 // What one key holds: what it has read, its last find, and in pending the edits of its last refused call that passed,
 // as expandFound gave them, for @@ again.
 struct Held {
@@ -23,3 +25,5 @@ constexpr size_t keyLimit = 256;
 
 // Nothing in a tool call tells one agent from another, so each holds a key. Returns a new one, already added to keys.
 [[nodiscard]] std::string mintKey(Keys& keys);
+
+}

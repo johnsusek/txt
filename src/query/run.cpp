@@ -5,6 +5,8 @@
 #include <ostream>
 #include <string_view>
 
+namespace txt {
+
 static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& output) {
   Document document;
 
@@ -324,4 +326,6 @@ bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& out
   }
 
   return std::ranges::find(passed, false) == passed.end();
+}
+
 }

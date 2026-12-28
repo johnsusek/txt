@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <random>
 
+namespace txt {
+
 static const std::string keyCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 std::string mintKey(Keys& keys) {
@@ -20,4 +22,6 @@ std::string mintKey(Keys& keys) {
   } while (!keys.emplace(key, Held()).second);
 
   return key;
+}
+
 }

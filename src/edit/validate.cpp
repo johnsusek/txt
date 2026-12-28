@@ -3,6 +3,8 @@
 
 #include <algorithm>
 
+namespace txt {
+
 static bool matches(const std::string& line, const std::string& guard) {
   std::string content = trimmed(line);
 
@@ -449,4 +451,6 @@ void validate(FileEdits& file, const Document& document, const Record& record, c
     errors.push_back(file.path + ": " + edit.label + " overlaps " + above.label);
     refused.push_back(edit.header);
   }
+}
+
 }

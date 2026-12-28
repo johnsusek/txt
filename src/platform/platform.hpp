@@ -2,6 +2,8 @@
 
 #include <string>
 
+namespace txt {
+
 // Gives the copy the original's extended attributes and ACL. A volume that keeps no attributes has none to give, which is no failure.
 [[nodiscard]] bool copyMetadata(const std::string& original, const std::string& copy);
 
@@ -13,3 +15,5 @@ void removeTemporary(const std::string& path);
 
 // Lifts the limit on open files as far as the system lets this process, since a call holds one open folder for each folder it edits in.
 void raiseFileLimit();
+
+}

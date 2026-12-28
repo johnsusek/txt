@@ -13,6 +13,8 @@
 #include <sstream>
 #include <unistd.h>
 
+namespace txt {
+
 // The file every run edits, alone in a folder of its own, by its full path, since libFuzzer reads the corpus by paths relative to where it started.
 static std::string folder;
 static std::string name;
@@ -229,4 +231,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t size) {
   if (back != text) report("swapping back did not restore the file", {{"file", shown(text)}, {"old", shown(old)}, {"new", shown(replacement)}, {"after", shown(after)}, {"back", shown(back)}});
 
   return 0;
+}
+
 }

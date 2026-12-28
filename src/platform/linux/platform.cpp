@@ -10,6 +10,8 @@
 #include <unistd.h>
 #include <vector>
 
+namespace txt {
+
 // POSIX ACLs are the system.posix_acl_* attributes, so copying attributes carries them too.
 // Security labels come from policy and trusted attributes need root, so those two namespaces are left to the system.
 // A mount that keeps no attributes, as sshfs and 9p shares are, answers ENOTSUP.
@@ -62,4 +64,6 @@ void raiseFileLimit() {
 
   limit.rlim_cur = limit.rlim_max;
   setrlimit(RLIMIT_NOFILE, &limit);
+}
+
 }

@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <vector>
 
+namespace txt {
+
 // A record belongs to one key and one file. It holds an entry for each line of the file as the key last read or edited it:
 // a hash of the line, with seenBit set if a read or find printed the line or an edit wrote it,
 // and placedBit set while the line still has the number it had when the key's holder last saw it.
@@ -57,3 +59,5 @@ constexpr size_t widthLimit = 300;
 
 // Prints a numbered line, cut at widthLimit, and marks it read and placed if it printed whole. A cut line is not all the caller saw, so it stays unread.
 void printLine(std::ostream& output, const Document& document, size_t number, Record& record);
+
+}

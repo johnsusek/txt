@@ -8,6 +8,8 @@
 #include <iostream>
 #include <sstream>
 
+namespace txt {
+
 using nlohmann::json;
 
 static const std::string modern = "2026-07-28";
@@ -157,12 +159,14 @@ static void serve() {
   }
 }
 
+}
+
 // Bad input throws nothing past answer, so only running out of memory ends the server early, and it says so on its way out.
 int main() {
-  raiseFileLimit();
+  txt::raiseFileLimit();
 
   try {
-    serve();
+    txt::serve();
   } catch (const std::exception& failure) {
     std::cerr << "txt failed: " << failure.what() << "\n";
     return 1;

@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <filesystem>
 
+namespace txt {
+
 namespace fs = std::filesystem;
 
 // One piece of a glob: text to match as written, * and ? inside one folder, **/ for any number of whole folders, ** for anything, or a set.
@@ -293,4 +295,6 @@ bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::s
   if (files.size() == before) error = place + " matches no file";
 
   return error.empty();
+}
+
 }

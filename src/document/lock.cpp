@@ -6,6 +6,8 @@
 #include <sys/file.h>
 #include <unistd.h>
 
+namespace txt {
+
 FolderLocks::~FolderLocks() {
   for (int handle : handles) {
     close(handle);
@@ -48,4 +50,6 @@ bool lockFolders(const std::vector<std::string>& paths, FolderLocks& locks, std:
   }
 
   return true;
+}
+
 }

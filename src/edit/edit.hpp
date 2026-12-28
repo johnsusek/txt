@@ -8,6 +8,8 @@
 #include <iosfwd>
 #include <span>
 
+namespace txt {
+
 // One place on a line that holds a swap's old text, and the text that goes there.
 struct Hit {
   size_t position;
@@ -37,3 +39,5 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
 // Prints the lines around each edit of one file as they now are and marks those it printed whole as read and placed in the record.
 // Each printed line comes off budget, which one call shares across its files. Returns how many edits it could not show.
 size_t printSeams(const Document& document, Record& record, std::span<const Written> written, size_t& budget, std::ostream& output);
+
+}
