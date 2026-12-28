@@ -186,16 +186,18 @@ static bool runAndKeep(const std::vector<Query>& queries, Held& holder, std::vec
   bool succeeded = runQueries(queries, holder.seen, output, found, passed);
 
   for (size_t index = 0; index < queries.size(); index++) {
-    const Query& query = queries[index];
+    const Find* find = std::get_if<Find>(&queries[index]);
+    const Listing* listing = std::get_if<Listing>(&queries[index]);
 
-    if (!query.find) continue;
+    if (!find && !listing) continue;
 
     holder.found = found[index];
-    holder.find = "find in " + query.place;
-    holder.listing = query.listing;
+    holder.listing = listing != nullptr;
     holder.state = passed[index] ? Remembered::held : Remembered::failed;
 
-    if (!query.listing) holder.find = std::string(query.regex ? "find/" : "find") + " \"" + query.text + "\" in " + query.place;
+    if (listing) holder.find = "find in " + listing->place;
+
+    if (find) holder.find = std::string(find->regex ? "find/" : "find") + " \"" + find->text + "\" in " + find->place;
   }
 
   return succeeded;
@@ -352,7 +354,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   if (!readSpec(input, spec, error) || !checkHolder(spec, holder, error)) return fail({error}, output);
 
   bool recalls = std::any_of(spec.files.begin(), spec.files.end(), [](const FileEdits& file) { return file.remembered; });
-  bool finds = std::any_of(spec.queries.begin(), spec.queries.end(), [](const Query& query) { return query.find; });
+  bool finds = std::any_of(spec.queries.begin(), spec.queries.end(), [](const Query& query) { return !std::holds_alternative<Read>(query); });
 
   // A call with edits of its own drops what was held, but only once its edits are checked or made: one that fails before then,
   // on a read or a lock, leaves them held.

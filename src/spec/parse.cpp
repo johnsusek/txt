@@ -228,20 +228,20 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
 // A read header is "PATH [N-M]... [outline]". The word and the ranges come off its end, so the path before them can hold spaces,
 // and a file named outline can still be read, since a header that holds nothing else names the file. A path can end in a word
 // that reads as a range, as "part 2" does, so the ranges stop at the longest path that exists.
-static bool parseRead(std::string rest, Query& query, std::string& error) {
+static bool parseRead(std::string rest, Read& read, std::string& error) {
   Range range;
 
   if (rest.ends_with(" outline")) {
-    query.read.outline = true;
+    read.outline = true;
     rest = trimmed(rest.substr(0, rest.size() - 8));
   }
 
   for (size_t space = rest.rfind(' '); !exists(rest) && space != std::string::npos && parseLines(rest.substr(space + 1), range); space = rest.rfind(' ')) {
-    query.read.ranges.insert(query.read.ranges.begin(), range);
+    read.ranges.insert(read.ranges.begin(), range);
     rest = trimmed(rest.substr(0, space));
   }
 
-  query.read.path = rest;
+  read.path = rest;
 
   if (rest.empty()) error = "read needs a file";
 
@@ -263,46 +263,52 @@ static bool checkSwap(const std::string& path, Edit& edit, std::string& error) {
   return error.empty();
 }
 
-// A plain find with no text is a listing of its place's files. Blank lines come off its end, but a lone line of spaces or tabs is its text.
+// A plain find with no text becomes a listing of its place's files. Blank lines come off its end, but a lone line of spaces or tabs is its text.
 static bool checkFind(Query& query, std::vector<std::string>& body, std::string& error) {
+  Find& find = std::get<Find>(query);
+
   while (!body.empty() && (body.back().empty() || (body.size() > 1 && blank(body.back())))) {
     body.pop_back();
   }
 
-  query.listing = body.empty() && !query.regex;
+  if (body.empty() && !find.regex) {
+    if (find.context > 0 || find.block) {
+      error = std::string("find with ") + (find.block ? "+block" : "+N") + " takes its text on the line after it";
+      return false;
+    }
 
-  if (query.listing && (query.context > 0 || query.block)) error = std::string("find with ") + (query.block ? "+block" : "+N") + " takes its text on the line after it";
-
-  if (query.listing) return error.empty();
+    query = Listing{std::move(find.place)};
+    return true;
+  }
 
   if (body.size() != 1) {
     error = "find takes its text on the one line after it";
     return false;
   }
 
-  query.text = body[0];
+  find.text = body[0];
 
-  if (query.regex && !compile(query.text, false, query.pattern, error)) error = "find " + error;
+  if (find.regex && !compile(find.text, false, find.pattern, error)) error = "find " + error;
 
   return error.empty();
 }
 
 // A find header is "PLACE [+N]", where N is how many lines to print around each match, or "PLACE +block" to print the block around each.
-static bool parseFind(std::string rest, Query& query, std::string& error) {
+static bool parseFind(std::string rest, Find& find, std::string& error) {
   size_t space = rest.rfind(' ');
   std::string last = rest.substr(space == std::string::npos ? 0 : space + 1);
 
   if (space != std::string::npos && last.size() > 1 && last.size() < 5 && last[0] == '+' && last.find_first_not_of("0123456789", 1) == std::string::npos) {
-    query.context = std::stoul(last.substr(1));
+    find.context = std::stoul(last.substr(1));
     rest = trimmed(rest.substr(0, space));
   }
 
   if (space != std::string::npos && last == "+block") {
-    query.block = true;
+    find.block = true;
     rest = trimmed(rest.substr(0, space));
   }
 
-  query.place = rest;
+  find.place = rest;
 
   if (rest.empty()) error = "find needs a place to look";
 
@@ -405,24 +411,23 @@ static FileEdits& fileEntry(Parser& parser, const std::string& name) {
 
 static bool startRead(Parser& parser, const std::string& rest) {
   parser.target = Target::read;
-  Query& query = parser.spec.queries.emplace_back();
+  Read& read = parser.spec.queries.emplace_back().emplace<Read>();
 
-  if (!parseRead(rest, query, parser.error)) return false;
+  if (!parseRead(rest, read, parser.error)) return false;
 
-  parser.path = query.read.path;
+  parser.path = read.path;
   return true;
 }
 
 static bool startFind(Parser& parser, const std::string& rest, bool regex) {
   parser.target = Target::find;
-  Query& query = parser.spec.queries.emplace_back();
-  query.find = true;
-  query.regex = regex;
+  Find& find = parser.spec.queries.emplace_back().emplace<Find>();
+  find.regex = regex;
 
   // A place is no one file, so an edit header after a find has to name its own, or %.
   parser.lastFind = parser.spec.queries.size();
   parser.path.clear();
-  return parseFind(rest, query, parser.error);
+  return parseFind(rest, find, parser.error);
 }
 
 static bool startWrite(Parser& parser, const std::string& rest) {

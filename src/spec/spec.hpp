@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 enum class Kind { replace, insert, append, swap, swapAll, swapFound, swapBlock };
@@ -65,11 +66,8 @@ struct Read {
   bool outline = false;
 };
 
-// A read of one file or a find in one place, run in spec order before any edit. A listing is a find with no text, which lists the files of its place.
-struct Query {
-  bool find = false;
-  bool listing = false;
-  Read read;
+// A find of one line of text, or of a regex, in the files of one place.
+struct Find {
   std::string place;
   std::string text;
   bool regex = false;
@@ -77,6 +75,14 @@ struct Query {
   size_t context = 0;
   bool block = false;
 };
+
+// A find with no text, which lists the files of its place.
+struct Listing {
+  std::string place;
+};
+
+// What a spec asks to see. Queries run in spec order, before any edit.
+using Query = std::variant<Read, Find, Listing>;
 
 // again says the spec starts with @@ again, which runs the edits the key's last refused call held.
 struct Spec {

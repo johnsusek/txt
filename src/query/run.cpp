@@ -80,10 +80,10 @@ static bool runRead(const Read& read, bool headed, Seen& seen, std::ostream& out
 
 // Finds the matching lines in the file's whole text, jumping from one place that holds the longest run of text a match needs to the next,
 // so a file is split into lines only if it prints. Each line is cut as splitLines would cut it, so its hash is the one a load gives.
-static void matchText(const Query& query, const Document& document, Found& hits) {
+static void matchText(const Find& find, const Document& document, Found& hits) {
   std::string_view text = document.original;
-  const std::vector<std::string>& runs = query.pattern.runs;
-  std::string lead = !query.regex ? query.text : runs.empty() ? "" : *std::max_element(runs.begin(), runs.end(), [](const std::string& left, const std::string& right) { return left.size() < right.size(); });
+  const std::vector<std::string>& runs = find.pattern.runs;
+  std::string lead = !find.regex ? find.text : runs.empty() ? "" : *std::max_element(runs.begin(), runs.end(), [](const std::string& left, const std::string& right) { return left.size() < right.size(); });
   size_t start = document.bom ? byteOrderMark.size() : 0;
   size_t number = 1;
 
@@ -101,10 +101,10 @@ static void matchText(const Query& query, const Document& document, Found& hits)
 
     if (document.carriageReturns && stop < text.size()) line.remove_suffix(1);
 
-    bool matched = !query.regex;
+    bool matched = !find.regex;
 
     try {
-      matched = matched || regexSearch(query.pattern, line);
+      matched = matched || regexSearch(find.pattern, line);
     } catch (const RegexFailure& failure) {
       throw RegexFailure(failure.what() + std::string(" on line ") + std::to_string(number));
     }
@@ -127,20 +127,20 @@ struct Listed {
 };
 
 // Lists the files of a place with their line counts. A binary file is listed but left out of found, and files past the limit are found but not printed.
-static bool runListing(const Query& query, std::ostream& output, std::vector<Found>& found) {
+static bool runListing(const Listing& listing, std::ostream& output, std::vector<Found>& found) {
   std::vector<PlaceFile> files;
   std::string error;
   bool succeeded = true;
   size_t listed = 0;
 
-  if (!expandPlace(query.place, files, error)) {
+  if (!expandPlace(listing.place, files, error)) {
     output << error << "\n";
     return false;
   }
 
   std::sort(files.begin(), files.end(), [](const PlaceFile& left, const PlaceFile& right) { return left.name < right.name; });
 
-  if (files.empty()) output << query.place << " has no files\n";
+  if (files.empty()) output << listing.place << " has no files\n";
 
   std::vector<Listed> slots(files.size());
 
@@ -191,9 +191,7 @@ struct Matched {
   bool binary = false;
 };
 
-static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::vector<Found>& found) {
-  if (query.listing) return runListing(query, output, found);
-
+static bool runFind(const Find& find, Seen& seen, std::ostream& output, std::vector<Found>& found) {
   std::vector<PlaceFile> files;
   std::string error;
   bool succeeded = true;
@@ -203,7 +201,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
   size_t binaries = 0;
   std::atomic<bool> spent = false;
 
-  if (!expandPlace(query.place, files, error)) {
+  if (!expandPlace(find.place, files, error)) {
     output << error << "\n";
     return false;
   }
@@ -225,7 +223,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
     slot.hits = {files[index].name, {}, {}, document.path};
 
     try {
-      matchText(query, document, slot.hits);
+      matchText(find, document, slot.hits);
     } catch (const RegexFailure& failure) {
       slot.failure = failure.what();
     }
@@ -278,9 +276,9 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
     // Each match prints with its context or its block, from where the match before it left off, so no line prints twice.
     for (size_t number : hits.lines) {
-      Range range = {number > query.context ? number - query.context : 1, std::min(document.lines.size(), number + query.context)};
+      Range range = {number > find.context ? number - find.context : 1, std::min(document.lines.size(), number + find.context)};
 
-      if (query.block && printed < printLimit) range = block(document, number);
+      if (find.block && printed < printLimit) range = block(document, number);
 
       for (size_t line = std::max(last + 1, range.first); line <= range.second && printed < printLimit; line++) {
         print(line);
@@ -305,7 +303,7 @@ static bool runFind(const Query& query, Seen& seen, std::ostream& output, std::v
 
   if (!runOrdered(files.size(), match, report)) return false;
 
-  if (found.empty() && succeeded) output << "no line holds \"" << query.text << "\"\n";
+  if (found.empty() && succeeded) output << "no line holds \"" << find.text << "\"\n";
 
   if (unprinted > 0) output << "... " << unprinted << " more lines in " << unprintedFiles << (unprintedFiles == 1 ? " file\n" : " files\n");
 
@@ -323,7 +321,14 @@ bool runQueries(const std::vector<Query>& queries, Seen& seen, std::ostream& out
 
   for (size_t index = 0; index < queries.size(); index++) {
     const Query& query = queries[index];
-    passed[index] = query.find ? runFind(query, seen, output, found[index]) : runRead(query.read, headed, seen, output);
+
+    if (const Read* read = std::get_if<Read>(&query)) {
+      passed[index] = runRead(*read, headed, seen, output);
+    } else if (const Find* find = std::get_if<Find>(&query)) {
+      passed[index] = runFind(*find, seen, output, found[index]);
+    } else {
+      passed[index] = runListing(std::get<Listing>(query), output, found[index]);
+    }
   }
 
   return std::find(passed.begin(), passed.end(), false) == passed.end();
