@@ -162,7 +162,7 @@ static void serve() {
 
 }
 
-// Bad input throws nothing past answer, so only running out of memory ends the server early, and it says so on its way out.
+// Bad input throws nothing past answer, so what is caught here is running out of memory.
 int main() {
   txt::raiseFileLimit();
 
