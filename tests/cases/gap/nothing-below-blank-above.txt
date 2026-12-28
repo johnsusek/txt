@@ -1,0 +1,17 @@
+A gap with nothing below it is refused when the line above it is blank.
+-- file gap.swift --
+func a() {
+  one
+  two
+}
+
+func b() {
+  three
+}
+-- call --
+@@ gap.swift swap
+}
+
+@@ ...
+-- error --
+gap.swift: swap needs a line above its @@ ... and one below it

@@ -522,7 +522,7 @@ static bool checkEdits(Spec& spec, std::string& error) {
         return false;
       }
 
-      if (block && block->gap > 0 && block->wanted.size() - block->gap - (block->finalBlank ? 1 : 0) == 0) {
+      if (block && block->gap > 0 && block->wanted.size() <= block->gap + (block->finalBlank ? 1 : 0)) {
         error = file.path + ": swap needs a line above its @@ ... and one below it";
         return false;
       }
