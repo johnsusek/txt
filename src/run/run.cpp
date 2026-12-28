@@ -111,7 +111,7 @@ static bool checkHolder(const Spec& spec, const Held* holder, std::string& error
 
   for (const FileEdits& file : spec.files) {
     for (const Edit& edit : file.edits) {
-      bool leansOnRecord = edit.kind == Kind::replace || edit.needsEarlierRead();
+      bool leansOnRecord = std::holds_alternative<Replace>(edit.kind) || edit.needsEarlierRead();
 
       if (!leansOnRecord) continue;
 
@@ -204,7 +204,7 @@ static bool runAndKeep(const std::vector<Query>& queries, Held& holder, std::vec
 }
 
 // The files one call edits. files, sent, documents, records, reports and written hold one entry for each, at the same index.
-// validate turns swaps into replaces and sorts the edits, so sent is files copied before it runs, which is what a refused call holds.
+// validate gives swaps their places and sorts the edits, so sent is files copied before it runs, which is what a refused call holds.
 struct Batch {
   std::vector<FileEdits> files;
   std::vector<FileEdits> sent;
@@ -264,9 +264,9 @@ static void loadFiles(Batch& batch, const Seen* seen, const Seen* beforeWrite, c
 
     // A later read can grant permission to edit the same numbers over different text. Keep the original hashes for @@ again.
     for (Edit& edit : batch.sent[index].edits) {
-      if (edit.kind != Kind::replace && edit.kind != Kind::insert && edit.kind != Kind::swap) continue;
+      const SwapLine* swap = std::get_if<SwapLine>(&edit.kind);
 
-      if (edit.firstLine() == 0 || edit.end > document.lines.size() || edit.foundHash || !edit.heldHashes.empty()) continue;
+      if (edit.firstLine() == 0 || edit.end > document.lines.size() || (swap && swap->foundHash) || !edit.heldHashes.empty()) continue;
 
       for (size_t number = edit.firstLine(); number <= edit.end; number++) {
         edit.heldHashes.push_back(batch.records[index].lines[number - 1] & ~markBits);
@@ -321,7 +321,11 @@ static void reportEdits(Batch& batch, Held* holder, std::ostream& output) {
     if (report.empty() && !written.empty()) output << file.path << ":\n";
 
     for (const Edit& edit : file.edits) {
-      for (const std::string& note : edit.notes) {
+      const PlacedBlock* placed = std::get_if<PlacedBlock>(&edit.kind);
+
+      if (!placed) continue;
+
+      for (const std::string& note : placed->notes) {
         output << note << "\n";
       }
     }

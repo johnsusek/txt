@@ -8,9 +8,9 @@ static bool fitsFind(const Edit& edit, const std::vector<Found>& hits, std::stri
   size_t unprinted = std::count_if(hits.begin(), hits.end(), [](const Found& hit) { return !hit.printed; });
   bool listing = std::all_of(hits.begin(), hits.end(), [](const Found& hit) { return hit.lines.empty(); });
 
-  if ((edit.kind == Kind::insert || edit.kind == Kind::append) && unprinted > 0) {
+  if ((std::holds_alternative<Insert>(edit.kind) || std::holds_alternative<Append>(edit.kind)) && unprinted > 0) {
     error = "%: " + edit.label + " needs every file of the find printed, and " + std::to_string(unprinted) + " of " + std::to_string(hits.size()) + " were not; narrow the find";
-  } else if (edit.kind == Kind::swapFound && listing) {
+  } else if (std::holds_alternative<SwapFound>(edit.kind) && listing) {
     error = "%: " + edit.label + " needs a find with text";
   }
 
@@ -77,19 +77,20 @@ bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::v
       for (Edit edit : source.edits) {
         edit.foundPath = hit.resolved;
 
-        if (edit.kind != Kind::swapFound) {
+        const SwapFound* matched = std::get_if<SwapFound>(&edit.kind);
+
+        if (!matched) {
           file.edits.push_back(std::move(edit));
           continue;
         }
 
         for (size_t index = 0; index < hit.lines.size(); index++) {
           Edit swap = edit;
-          swap.kind = Kind::swap;
+          swap.kind = SwapLine{*matched, hit.hashes[index]};
           swap.start = hit.lines[index];
           swap.end = hit.lines[index];
-          swap.label = std::to_string(hit.lines[index]) + (edit.regex ? "~/" : "~");
-          swap.foundHash = hit.hashes[index];
-          file.edits.push_back(swap);
+          swap.label = std::to_string(hit.lines[index]) + (matched->regex ? "~/" : "~");
+          file.edits.push_back(std::move(swap));
         }
       }
     }

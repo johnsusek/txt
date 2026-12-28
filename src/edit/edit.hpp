@@ -22,7 +22,7 @@ struct Written {
 };
 
 // Every place on the line that holds a swap's old text, left to right.
-[[nodiscard]] std::vector<Hit> swapHits(const Edit& edit, const std::string& line);
+[[nodiscard]] std::vector<Hit> swapHits(const SwapText& swap, const std::string& line);
 
 // Puts % edits on the files their find matched and gathers each file's edits into one entry. earlier holds the key's find from before this call,
 // which % with no find before it in the spec stands for; it is null without a key.

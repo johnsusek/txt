@@ -113,21 +113,20 @@ static bool compile(const std::string& text, bool swaps, Regex& pattern, std::st
 // Reads N, N-M, N+, N~, *~ or :~, the last three with / for a regex. An insertion removes nothing, so its end sits one line before its start.
 static bool parseRange(std::string token, Edit& edit) {
   edit.label = token;
+  bool regex = token.size() > 2 && token.ends_with("~/");
 
-  if (token.size() > 2 && token.compare(token.size() - 2, 2, "~/") == 0) {
-    edit.regex = true;
-    token.pop_back();
-  }
+  if (regex) token.pop_back();
 
-  if (token == "*~" || token == ":~") {
-    edit.kind = token == "*~" ? Kind::swapAll : Kind::swapFound;
-    return true;
-  }
+  if (token == "*~") edit.kind = SwapAll{{regex}};
 
-  if (token == "swap" || token == "$+") {
-    edit.kind = token == "swap" ? Kind::swapBlock : Kind::append;
-    return true;
-  }
+  if (token == ":~") edit.kind = SwapFound{{regex}};
+
+  if (token == "swap") edit.kind = SwapBlock();
+
+  if (token == "$+") edit.kind = Append();
+
+  // The edit is still the Replace it began as unless the token was one of those, and every other token starts with a line number.
+  if (!std::holds_alternative<Replace>(edit.kind)) return true;
 
   size_t digits = token.find_first_not_of("0123456789");
 
@@ -142,13 +141,13 @@ static bool parseRange(std::string token, Edit& edit) {
   std::string rest = token.substr(digits);
 
   if (rest == "+") {
-    edit.kind = Kind::insert;
+    edit.kind = Insert();
     edit.start = first + 1;
     return true;
   }
 
   if (rest == "~") {
-    edit.kind = Kind::swap;
+    edit.kind = SwapLine{{regex}};
     return first > 0;
   }
 
@@ -156,6 +155,15 @@ static bool parseRange(std::string token, Edit& edit) {
 
   edit.end = std::stoul(rest.substr(1));
   return first > 0 && edit.end >= first;
+}
+
+// The texts of a swap within a line, or null for any other edit.
+static SwapText* swapText(Kind& kind) {
+  if (SwapLine* line = std::get_if<SwapLine>(&kind)) return line;
+
+  if (SwapAll* all = std::get_if<SwapAll>(&kind)) return all;
+
+  return std::get_if<SwapFound>(&kind);
 }
 
 static bool exists(const std::string& path) {
@@ -175,7 +183,7 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
     Edit parsed;
 
     // "swap" is the header's last word, so a file of that name can still be edited by line number.
-    bool range = parseRange(header.substr(start, end - start), parsed) && (parsed.kind != Kind::swapBlock || end == header.size());
+    bool range = parseRange(header.substr(start, end - start), parsed) && (!std::holds_alternative<SwapBlock>(parsed.kind) || end == header.size());
 
     if (range && (position == std::string::npos || exists(trimmed(header.substr(0, start))))) {
       position = start;
@@ -195,32 +203,38 @@ static bool parseEdit(const std::string& header, std::string& path, Edit& edit, 
 
   std::string padded = " " + header.substr(stop) + " ";
   size_t separator = padded.find(" ... ");
-  edit.guarded = !blank(padded);
-  edit.hasLastGuard = separator != std::string::npos;
-  edit.firstGuard = trimmed(padded.substr(0, separator));
-
-  if (edit.hasLastGuard) edit.lastGuard = trimmed(padded.substr(separator + 5));
-
-  bool unguarded = edit.kind == Kind::swap || edit.kind == Kind::swapAll || edit.kind == Kind::swapFound || edit.kind == Kind::append;
-  bool multiline = edit.kind == Kind::replace && edit.end > edit.start;
+  bool guarded = !blank(padded);
+  bool hasLastGuard = separator != std::string::npos;
+  Replace* replace = std::get_if<Replace>(&edit.kind);
+  Insert* insert = std::get_if<Insert>(&edit.kind);
+  bool multiline = replace && edit.end > edit.start;
   bool found = path == "%";
-  bool everyFile = edit.kind == Kind::swapAll || edit.kind == Kind::swapFound || edit.kind == Kind::append || (edit.kind == Kind::insert && edit.end == 0);
+  bool swapsFound = std::holds_alternative<SwapFound>(edit.kind);
+  bool appends = std::holds_alternative<Append>(edit.kind);
+  bool prepends = insert && edit.end == 0;
+  bool everyFile = swapsFound || appends || prepends || std::holds_alternative<SwapAll>(edit.kind);
 
   if (path.empty()) {
     error = "no file named yet";
   } else if (found && !everyFile) {
     error = "% takes *~, :~, 0+ or $+";
-  } else if (!found && edit.kind == Kind::swapFound) {
+  } else if (!found && swapsFound) {
     error = ":~ takes % for its file";
-  } else if (unguarded && edit.guarded) {
+  } else if (guarded && (appends || swapText(edit.kind))) {
     error = edit.label + " takes no guard";
-  } else if (multiline && edit.guarded && !edit.hasLastGuard) {
+  } else if (multiline && guarded && !hasLastGuard) {
     error = edit.label + " takes its guards as FIRST ... LAST, with the three dots between them, or takes none";
-  } else if (!multiline && edit.hasLastGuard) {
+  } else if (!multiline && hasLastGuard) {
     error = edit.label + " takes one guard";
-  } else if (edit.kind == Kind::insert && edit.end == 0 && !edit.firstGuard.empty()) {
+  } else if (prepends && guarded) {
     error = "0+ takes no guard";
   }
+
+  if (guarded && insert) insert->guard = trimmed(padded);
+
+  if (guarded && replace) replace->firstGuard = trimmed(padded.substr(0, separator));
+
+  if (hasLastGuard && replace) replace->lastGuard = trimmed(padded.substr(separator + 5));
 
   return error.empty();
 }
@@ -248,19 +262,17 @@ static bool parseRead(std::string rest, Read& read, std::string& error) {
   return error.empty();
 }
 
-static bool checkSwap(const std::string& path, Edit& edit, std::string& error) {
-  while (edit.body.size() > 2 && edit.body.back().empty()) {
-    edit.body.pop_back();
+// Takes a swap's old text, and its new text if it has one, off the lines under its header. Any other count of lines leaves old empty, which checkEdits refuses.
+static void readSwap(std::vector<std::string>& body, SwapText& swap) {
+  while (body.size() > 2 && body.back().empty()) {
+    body.pop_back();
   }
 
-  if ((edit.body.size() != 1 && edit.body.size() != 2) || edit.body[0].empty()) {
-    error = path + ": " + edit.label + " takes the old text on one line and the new text on the next";
-    return false;
-  }
+  if (body.empty() || body.size() > 2) return;
 
-  if (edit.regex && !compile(edit.body[0], true, edit.pattern, error)) error = path + ": " + edit.label + " " + error;
+  swap.old = std::move(body[0]);
 
-  return error.empty();
+  if (body.size() == 2) swap.replacement = std::move(body[1]);
 }
 
 // A plain find with no text becomes a listing of its place's files. Blank lines come off its end, but a lone line of spaces or tabs is its text.
@@ -351,7 +363,7 @@ static bool addText(Parser& parser, const std::string& line) {
 static bool markGap(Parser& parser) {
   if (parser.target != Target::edit || !parser.swapOpen) return fail(parser, "@@ ... goes between the lines of a swap");
 
-  Edit& swap = parser.spec.files[parser.current].edits.back();
+  SwapBlock& swap = std::get<SwapBlock>(parser.spec.files[parser.current].edits.back().kind);
 
   if (swap.gap > 0) return fail(parser, "swap takes one @@ ...");
 
@@ -384,14 +396,19 @@ static bool finishHeader(Parser& parser, bool last) {
   }
 
   Edit& edit = file.edits.back();
+  SwapBlock* block = std::get_if<SwapBlock>(&edit.kind);
 
-  if (parser.target == Target::with) {
-    edit.replacement = std::move(body);
+  if (block && parser.target == Target::edit) {
+    // Only a final line break can leave an empty last line, since getline drops the line break of every line before it.
+    block->finalBlank = last && body.size() > 1 && body.back().empty();
+    block->wanted = std::move(body);
     return true;
   }
 
-  // Only a final line break can leave an empty last line, since getline drops the line break of every line before it.
-  if (last && body.size() > 1 && body.back().empty() && edit.kind == Kind::swapBlock) edit.finalBlank = true;
+  if (SwapText* swap = swapText(edit.kind)) {
+    readSwap(body, *swap);
+    return true;
+  }
 
   edit.body = std::move(body);
   return true;
@@ -452,7 +469,7 @@ static bool startEdit(Parser& parser, const std::string& header) {
   if (!parseEdit(header, parser.path, edit, parser.error)) return false;
 
   edit.header = ++parser.edits;
-  parser.swapOpen = edit.kind == Kind::swapBlock;
+  parser.swapOpen = std::holds_alternative<SwapBlock>(edit.kind);
   fileEntry(parser, parser.path).edits.push_back(std::move(edit));
   return true;
 }
@@ -497,19 +514,28 @@ static bool checkEdits(Spec& spec, std::string& error) {
     }
 
     for (Edit& edit : file.edits) {
-      if (edit.kind == Kind::swapBlock && edit.body.empty()) {
+      const SwapBlock* block = std::get_if<SwapBlock>(&edit.kind);
+      SwapText* swap = swapText(edit.kind);
+
+      if (block && block->wanted.empty()) {
         error = file.path + ": swap takes the lines to find under it, then @@ with and the lines to put in their place";
         return false;
       }
 
-      if (edit.gap > 0 && edit.body.size() - edit.gap - (edit.finalBlank ? 1 : 0) == 0) {
+      if (block && block->gap > 0 && block->wanted.size() - block->gap - (block->finalBlank ? 1 : 0) == 0) {
         error = file.path + ": swap needs a line above its @@ ... and one below it";
         return false;
       }
 
-      if (edit.kind != Kind::swap && edit.kind != Kind::swapAll && edit.kind != Kind::swapFound) continue;
+      if (swap && swap->old.empty()) {
+        error = file.path + ": " + edit.label + " takes the old text on one line and the new text on the next";
+        return false;
+      }
 
-      if (!checkSwap(file.path, edit, error)) return false;
+      if (swap && swap->regex && !compile(swap->old, true, swap->pattern, error)) {
+        error = file.path + ": " + edit.label + " " + error;
+        return false;
+      }
     }
   }
 

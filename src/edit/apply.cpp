@@ -3,23 +3,19 @@
 
 #include <algorithm>
 
-std::vector<Hit> swapHits(const Edit& edit, const std::string& line) {
-  static const std::string none;
+std::vector<Hit> swapHits(const SwapText& swap, const std::string& line) {
   std::vector<Hit> hits;
-  const std::string& replacement = edit.body.size() > 1 ? edit.body[1] : none;
 
-  if (edit.regex) {
-    for (const Match& match : regexMatches(edit.pattern, line)) {
-      hits.push_back({match[0].first, match[0].second - match[0].first, substituted(edit.pattern, match, line, replacement)});
+  if (swap.regex) {
+    for (const Match& match : regexMatches(swap.pattern, line)) {
+      hits.push_back({match[0].first, match[0].second - match[0].first, substituted(swap.pattern, match, line, swap.replacement)});
     }
 
     return hits;
   }
 
-  const std::string& old = edit.body[0];
-
-  for (size_t position = line.find(old); position != std::string::npos; position = line.find(old, position + old.size())) {
-    hits.push_back({position, old.size(), replacement});
+  for (size_t position = line.find(swap.old); position != std::string::npos; position = line.find(swap.old, position + swap.old.size())) {
+    hits.push_back({position, swap.old.size(), swap.replacement});
   }
 
   return hits;
@@ -42,6 +38,7 @@ static std::string spliced(const std::string& line, const std::vector<Hit>& hits
 // One *~ of a file, with how many places it has changed so far and whether it has been refused.
 struct Sweep {
   const Edit* edit;
+  const SwapAll* swap;
   size_t total = 0;
   bool refused = false;
 };
@@ -52,7 +49,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
   std::vector<Sweep> sweeps;
 
   for (const Edit& edit : file.edits) {
-    if (edit.kind == Kind::swapAll) sweeps.push_back({&edit});
+    if (const SwapAll* swap = std::get_if<SwapAll>(&edit.kind)) sweeps.push_back({&edit, swap});
   }
 
   auto refuse = [&](Sweep& sweep, const std::string& message) {
@@ -62,7 +59,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
   };
 
   for (size_t index = 0; index < lines.size(); index++) {
-    if (owner[index] && owner[index]->kind == Kind::replace) continue;
+    if (owner[index] && !std::holds_alternative<SwapLine>(owner[index]->kind)) continue;
 
     auto place = [&]() { return file.path + ":" + std::to_string(index + 1); };
     std::vector<Hit> taken;
@@ -75,7 +72,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
       std::vector<Hit> hits;
 
       try {
-        hits = swapHits(edit, lines[index]);
+        hits = swapHits(*sweep.swap, lines[index]);
       } catch (const RegexFailure& failure) {
         refuse(sweep, place() + " " + edit.label + " regex failed: " + failure.what());
         continue;
@@ -99,8 +96,8 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
       });
 
       if (clash != taken.end()) {
-        const Edit& other = *takers[clash - taken.begin()]->edit;
-        refuse(sweep, place() + " " + edit.label + " \"" + edit.body[0] + "\" overlaps " + other.label + " \"" + other.body[0] + "\"");
+        const Sweep& other = *takers[clash - taken.begin()];
+        refuse(sweep, place() + " " + edit.label + " \"" + sweep.swap->old + "\" overlaps " + other.edit->label + " \"" + other.swap->old + "\"");
         continue;
       }
 
@@ -120,7 +117,7 @@ static void swapEverywhere(const FileEdits& file, const std::vector<const Edit*>
     if (sweep.refused) continue;
 
     if (sweep.total == 0) {
-      refuse(sweep, file.path + " lacks \"" + sweep.edit->body[0] + "\"");
+      refuse(sweep, file.path + " lacks \"" + sweep.swap->old + "\"");
       continue;
     }
 
@@ -143,7 +140,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
   long reported = 0;
 
   for (const Edit& edit : file.edits) {
-    if (edit.kind != Kind::replace && edit.kind != Kind::swap) continue;
+    if (std::holds_alternative<SwapAll>(edit.kind)) continue;
 
     for (size_t number = edit.start; number <= edit.end; number++) {
       owner[number - 1] = &edit;
@@ -164,7 +161,7 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
   };
 
   for (const Edit& edit : file.edits) {
-    if (edit.kind == Kind::swapAll) continue;
+    if (std::holds_alternative<SwapAll>(edit.kind)) continue;
 
     for (; next < edit.start; next++) {
       keep(next);
@@ -172,17 +169,18 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
 
     next = edit.end + 1;
 
-    if (edit.kind == Kind::swap) {
-      lines[edit.start - 1] = spliced(lines[edit.start - 1], swapHits(edit, lines[edit.start - 1]));
+    if (const SwapLine* swap = std::get_if<SwapLine>(&edit.kind)) {
+      lines[edit.start - 1] = spliced(lines[edit.start - 1], swapHits(*swap, lines[edit.start - 1]));
       changed[edit.start - 1] = true;
       keep(edit.start);
       continue;
     }
 
+    const PlacedBlock* placed = std::get_if<PlacedBlock>(&edit.kind);
     long change = static_cast<long>(edit.body.size()) - static_cast<long>(edit.end + 1 - edit.start);
 
     // The caller knows the numbers of the lines an edit writes only when it named them and nothing above had moved.
-    uint64_t known = shift == 0 && !edit.byText ? markBits : seenBit;
+    uint64_t known = shift == 0 && !placed ? markBits : seenBit;
     shift += change;
 
     // A move names the first line kept after an edit. One this edit removes, or the same line after a second insertion there, gives way to the line after this edit.
@@ -190,15 +188,15 @@ std::string apply(const FileEdits& file, Document& document, Record& record, std
 
     if (edit.end < lines.size()) moves.push_back({edit.end + 1, shift});
 
-    if (edit.kind == Kind::replace || !edit.body.empty()) written.push_back({result.size() + 1, edit.body.size()});
+    if (edit.start <= edit.end || !edit.body.empty()) written.push_back({result.size() + 1, edit.body.size()});
 
     // A line a swap kept part of counts as read only if the file line it came from was.
     for (size_t index = 0; index < edit.body.size(); index++) {
       uint64_t marks = known;
 
-      if (index == 0 && edit.keepsBefore) marks &= record.lines[edit.start - 1];
+      if (placed && index == 0 && placed->keepsBefore) marks &= record.lines[edit.start - 1];
 
-      if (index + 1 == edit.body.size() && edit.keepsAfter) marks &= record.lines[edit.end - 1];
+      if (placed && index + 1 == edit.body.size() && placed->keepsAfter) marks &= record.lines[edit.end - 1];
 
       result.push_back(edit.body[index]);
       entries.push_back(lineHash(edit.body[index]) | marks);
