@@ -12,6 +12,19 @@ import uuid
 from tools import edit as edit_tool
 from tools import shell, text_editor, txt
 
+steps = {
+  "txt": lambda items: txt.live(items, "txt"),
+  "mcp-text-editor": lambda items: text_editor.live(items, "editor"),
+  "edit": edit_tool.live,
+  "sed": lambda items: shell.live(items, shell.sed),
+  "python": lambda items: shell.live(items, shell.python),
+}
+tools = sys.argv[6:]
+
+for tool in tools:
+  if tool not in steps:
+    sys.exit(f"unknown tool {tool!r}, expected one of {', '.join(steps)}")
+
 edits_path, work, txt_binary, editor_binary = sys.argv[1:5]
 count = int(sys.argv[5])
 edits = [json.loads(line) for line in open(edits_path)][:count]
@@ -24,19 +37,6 @@ Each of my messages from now on holds a JSON list of steps, and each step names 
 
 Reply to this message with only: ok
 """
-
-
-def steps_for(tool, items):
-  if tool == "txt":
-    return txt.live(items, "txt")
-
-  if tool == "mcp-text-editor":
-    return text_editor.live(items, "editor")
-
-  if tool == "edit":
-    return edit_tool.live(items)
-
-  return shell.live(items, shell.sed if tool == "sed" else shell.python)
 
 
 def turn(process, text):
@@ -52,7 +52,7 @@ def turn(process, text):
   raise RuntimeError("the session ended before it answered")
 
 
-for tool in sys.argv[6:]:
+for tool in tools:
   root = os.path.join(work, tool)
   shutil.rmtree(root, ignore_errors=True)
   items = []
@@ -66,7 +66,7 @@ for tool in sys.argv[6:]:
 
     items.append((index, edit, path))
 
-  timed = steps_for(tool, items)
+  timed = steps[tool](items)
   session = str(uuid.uuid4())
 
   with open(os.path.join(root, "mcp.json"), "w") as file:

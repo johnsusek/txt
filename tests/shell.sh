@@ -3,6 +3,7 @@
 # CR in specs and raw JSON-RPC. Starts one txt server and sends it specs over small fixtures.
 set -u
 tool="${TXT:-$(cd "$(dirname "$0")/.." && pwd)/build/txt}"
+live="$(cd "$(dirname "$0")/.." && pwd)/replay/live.py"
 work="$(mktemp -d)"
 pipes="$(mktemp -d)"
 failures=0
@@ -78,6 +79,18 @@ check() {
   diff <(echo "$2") <(echo "$3") | head -20
   failures=$((failures + 1))
 }
+
+# An invalid benchmark tool must stop the whole list before cleanup. PATH keeps the real CLI out of reach.
+python=$(command -v python3)
+mkdir -p replay/txt saved
+touch replay/txt/keep saved/keep
+
+for invalid in ../saved "$work/saved" typo; do
+  report=$(PATH="$pipes" "$python" -B "$live" /dev/null replay unused unused 1 txt "$invalid" 2>&1)
+  check "invalid replay tool $invalid: status" 1 $?
+  check "invalid replay tool $invalid: message" "unknown tool '$invalid', expected one of txt, mcp-text-editor, edit, sed, python" "$report"
+  check "invalid replay tool $invalid: folders untouched" "replay/txt/keep saved/keep" "$(echo replay/txt/* saved/*)"
+done
 
 # Files that can't be written or replaced, where a call has to put back what it wrote.
 fixture sample.swift
