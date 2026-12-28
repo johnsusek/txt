@@ -54,6 +54,9 @@ jobs:
       - name: Test
         run: bash tests/test.sh
 
+      - name: Test under sanitizers
+        run: make -j4 sanitize
+
       # notarytool's exit status on a rejected submission is not relied on: the JSON status decides, and a rejection prints Apple's log.
       - name: Notarize
         if: env.release == 'true'

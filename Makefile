@@ -25,6 +25,10 @@ $(out)/vendor/%.o: vendor/%.c
 test: $(out)/txt
 	TXT=$(abspath $(out)/txt) UPDATE=$(update) CASE=$(case) bash tests/test.sh
 
+# The same tests against a server built with ASan and UBSan.
+sanitize:
+	$(MAKE) test out=$(out)/sanitized flags="$(sanitizers)"
+
 # libFuzzer targets in fuzz/, built with Homebrew's LLVM since Apple's clang ships no fuzzer runtime. Each runs for seconds, keeping its corpus
 # in build/fuzz/corpus and any input that fails or runs slow in build/fuzz/found.
 llvm ?= /opt/homebrew/opt/llvm/bin
@@ -100,4 +104,4 @@ $(mutated)/fuzz/objects/vendor/%.o: vendor/%.c
 
 -include $(mutatedObjects:.o=.d) $(mutatedFuzzObjects:.o=.d)
 
-.PHONY: test fuzz mutate
+.PHONY: test sanitize fuzz mutate
