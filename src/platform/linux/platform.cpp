@@ -53,9 +53,7 @@ bool renameExclusive(const std::string& from, const std::string& to) {
   return false;
 }
 
-void removeTemporary(const std::string& path) {
-  unlink(path.c_str());
-}
+void removeTemporary(const std::string& path) { unlink(path.c_str()); }
 
 void raiseFileLimit() {
   struct rlimit limit;

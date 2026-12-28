@@ -38,8 +38,8 @@ struct Refusals {
 
 // Puts % edits on the files their find matched and gathers each file's edits into one entry. earlier holds the key's find from before this call,
 // which % with no find before it in the spec stands for; it is null without a key.
-[[nodiscard]] bool expandFound(const std::vector<FileEdits>& entries, const FoundByQuery& found, const LastFind* earlier,
-  std::vector<FileEdits>& files, std::string& error);
+[[nodiscard]] bool expandFound(
+  const std::vector<FileEdits>& entries, const FoundByQuery& found, const LastFind* earlier, std::vector<FileEdits>& files, std::string& error);
 
 // Checks every numbered edit against the file and sorts the edits by line, *~ first.
 void validate(FileEdits& file, const Document& document, const Record& record, const Seen* earlier, Refusals& refusals);

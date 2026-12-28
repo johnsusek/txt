@@ -51,9 +51,7 @@ static std::string text(const json& object, const std::string& name) {
   return value.is_string() ? value.get<std::string>() : "";
 }
 
-static json failure(int code, const std::string& message) {
-  return {{"error", {{"code", code}, {"message", message}}}};
-}
+static json failure(int code, const std::string& message) { return {{"error", {{"code", code}, {"message", message}}}}; }
 
 // A spec that fails is still a result, marked as an error, so the model reads what went wrong and can try again.
 static json callTool(const json& arguments, Keys& keys) {

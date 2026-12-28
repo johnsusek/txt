@@ -15,9 +15,7 @@ bool copyMetadata(const std::string& original, const std::string& copy) {
   return copyfile(original.c_str(), copy.c_str(), nullptr, COPYFILE_XATTR | COPYFILE_ACL) == 0;
 }
 
-bool renameExclusive(const std::string& from, const std::string& to) {
-  return renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0;
-}
+bool renameExclusive(const std::string& from, const std::string& to) { return renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0; }
 
 void removeTemporary(const std::string& path) {
   if (unlink(path.c_str()) == 0 || errno == ENOENT) return;
