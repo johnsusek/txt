@@ -22,11 +22,11 @@ struct Written {
 };
 
 // Every place on the line that holds a swap's old text, left to right.
-std::vector<Hit> swapHits(const Edit& edit, const std::string& line);
+[[nodiscard]] std::vector<Hit> swapHits(const Edit& edit, const std::string& line);
 
 // Puts % edits on the files their find matched and gathers each file's edits into one entry. earlier holds the key's find from before this call,
 // which % with no find before it in the spec stands for; it is null without a key.
-bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const Held* earlier, std::vector<FileEdits>& files, std::string& error);
+[[nodiscard]] bool expandFound(const std::vector<FileEdits>& entries, const std::vector<std::vector<Found>>& found, const Held* earlier, std::vector<FileEdits>& files, std::string& error);
 
 // Checks every numbered edit against the file and sorts the edits by line, *~ first. refused gets the header of each edit that added to errors.
 void validate(FileEdits& file, const Document& document, const Record& record, const Seen* earlier, std::vector<std::string>& errors, std::vector<size_t>& refused);

@@ -309,184 +309,182 @@ static bool parseFind(std::string rest, Query& query, std::string& error) {
   return error.empty();
 }
 
-bool readSpec(std::istream& input, Spec& spec, std::string& error) {
-  enum class Target { none, read, find, edit, write, with };
-  std::string line;
-  std::string path;
-  std::vector<std::string> body;
+enum class Target { none, read, find, edit, write, with };
+
+// Where a spec's reading stands: the last header's target, the lines gathered under it, and the path an edit header without one keeps.
+// current is the entry in spec.files that the last edit or write header went to, and lastFind the number of the last find, from 1, or 0.
+struct Parser {
+  Spec& spec;
+  std::string& error;
   Target target = Target::none;
+  std::string path = {};
+  std::vector<std::string> body = {};
   bool swapOpen = false;
   size_t headers = 0;
   size_t edits = 0;
-  size_t headerLine = 0;
-  size_t number = 0;
   size_t lastFind = 0;
   size_t current = 0;
-  bool ended = false;
-  bool more = true;
+};
 
-  auto fail = [&](const std::string& message) {
-    error = "spec line " + std::to_string(number) + ": " + message;
-    return false;
-  };
+static bool fail(Parser& parser, const std::string& message) {
+  parser.error = message;
+  return false;
+}
 
-  // Hands the lines gathered since the last header to what that header made.
-  auto finish = [&]() {
-    if (target == Target::edit) spec.files[current].edits.back().body = body;
+static bool addText(Parser& parser, const std::string& line) {
+  if (line.starts_with("@@")) return fail(parser, "a header needs a space after its @@, and a text line that starts with @@ is written \\@@");
 
-    // Only a final line break can leave an empty last line, since getline drops the line break of every line before it.
-    if (target == Target::edit && !more && body.size() > 1 && body.back().empty() && spec.files[current].edits.back().kind == Kind::swapBlock) spec.files[current].edits.back().finalBlank = true;
+  // One backslash comes off any run of them in front of @@, so a text line can itself start with \@@.
+  size_t marker = line.find_first_not_of('\\');
+  bool escaped = marker != std::string::npos && marker > 0 && line.compare(marker, 2, "@@") == 0;
+  parser.body.push_back(escaped ? line.substr(1) : line);
+  return true;
+}
 
-    if (target == Target::with) spec.files[current].edits.back().replacement = body;
+// @@ ... is no header: the swap above it reads on into the same lines.
+static bool markGap(Parser& parser) {
+  if (parser.target != Target::edit || !parser.swapOpen) return fail(parser, "@@ ... goes between the lines of a swap");
 
-    // A file's last line break is not a blank line, so a write drops the one after the spec's final line break.
-    if (target == Target::write && !more && !body.empty() && body.back().empty()) body.pop_back();
+  Edit& swap = parser.spec.files[parser.current].edits.back();
 
-    if (target == Target::write) spec.files[current].body = body;
+  if (swap.gap > 0) return fail(parser, "swap takes one @@ ...");
 
-    if (target == Target::find && !checkFind(spec.queries.back(), body, error)) return false;
+  if (parser.body.empty()) return fail(parser, "swap needs a line above its @@ ... and one below it");
 
+  swap.gap = parser.body.size();
+  return true;
+}
+
+// Hands the lines gathered since the last header to what that header made. last says the spec ends here.
+static bool finishHeader(Parser& parser, bool last) {
+  std::vector<std::string> body = std::move(parser.body);
+  parser.body.clear();
+
+  if (parser.target == Target::find) return checkFind(parser.spec.queries.back(), body, parser.error);
+
+  if (parser.target == Target::none || parser.target == Target::read) {
     bool stray = std::any_of(body.begin(), body.end(), [](const std::string& text) { return !blank(text); });
-
-    if ((target == Target::none || target == Target::read) && stray) error = "text after a header that takes none";
-
-    body.clear();
-    return error.empty();
-  };
-
-  // The edits for a path go to one entry, and so do % edits after one find.
-  auto entry = [&](const std::string& name) -> FileEdits& {
-    size_t find = name == "%" ? lastFind : 0;
-    auto file = std::find_if(spec.files.begin(), spec.files.end(), [&](const FileEdits& other) { return other.path == name && other.find == find; });
-    current = file - spec.files.begin();
-
-    if (file == spec.files.end()) spec.files.push_back({name, {}, false, {}, find, name == "%" && find == 0});
-
-    return spec.files[current];
-  };
-
-  // A line break at the very end leaves one more line, a blank one, so the loop goes on until getline has hit the end of the input.
-  while (true) {
-    more = !ended;
-    line.clear();
-
-    // A spec sent with CRLF line breaks is read as if sent with LF, so no \r reaches a file or a swap's text.
-    if (more) {
-      std::getline(input, line);
-      ended = input.eof();
-
-      if (line.ends_with('\r')) line.pop_back();
-    }
-
-    if (more && line.rfind("@@ ", 0) != 0) {
-      number++;
-
-      if (line.rfind("@@", 0) == 0) return fail("a header needs a space after its @@, and a text line that starts with @@ is written \\@@");
-
-      // One backslash comes off any run of them in front of @@, so a text line can itself start with \@@.
-      size_t marker = line.find_first_not_of('\\');
-      bool escaped = marker != std::string::npos && marker > 0 && line.compare(marker, 2, "@@") == 0;
-      body.push_back(escaped ? line.substr(1) : line);
-      continue;
-    }
-
-    // @@ ... is no header: the swap above it reads on into the same lines.
-    if (more && trimmed(line.substr(3)) == "...") {
-      number++;
-
-      if (target != Target::edit || !swapOpen) return fail("@@ ... goes between the lines of a swap");
-
-      Edit& swap = spec.files[current].edits.back();
-
-      if (swap.gap > 0) return fail("swap takes one @@ ...");
-
-      if (body.empty()) return fail("swap needs a line above its @@ ... and one below it");
-
-      swap.gap = body.size();
-      continue;
-    }
-
-    if (!finish()) {
-      number = headerLine;
-      return fail(error);
-    }
-
-    if (!more) break;
-
-    number++;
-    headerLine = number;
-    std::string header = trimmed(line.substr(3));
-    std::string verb = header.substr(0, header.find(' '));
-    std::string rest = verb.size() < header.size() ? trimmed(header.substr(verb.size())) : "";
-    bool afterSwap = swapOpen;
-    swapOpen = false;
-    headers++;
-
-    if (verb == "again" && rest.empty()) {
-      if (headers > 1) return fail("again goes first in its spec");
-
-      target = Target::none;
-      spec.again = true;
-      continue;
-    }
-
-    if (verb == "with" && rest.empty()) {
-      if (!afterSwap) return fail("with follows a swap header and its lines");
-
-      target = Target::with;
-      continue;
-    }
-
-    if (verb == "read") {
-      target = Target::read;
-      spec.queries.emplace_back();
-
-      if (!parseRead(rest, spec.queries.back(), error)) return fail(error);
-
-      path = spec.queries.back().read.path;
-      continue;
-    }
-
-    if (verb == "find" || verb == "find/") {
-      target = Target::find;
-      Query query;
-      query.find = true;
-      query.regex = verb == "find/";
-
-      if (!parseFind(rest, query, error)) return fail(error);
-
-      // A place is no one file, so an edit header after a find has to name its own, or %.
-      spec.queries.push_back(query);
-      lastFind = spec.queries.size();
-      path.clear();
-      continue;
-    }
-
-    if (verb == "write") {
-      target = Target::write;
-
-      if (rest.empty() || rest == "%") return fail("write needs a file");
-
-      FileEdits& file = entry(rest);
-
-      if (file.write) return fail(rest + " is written twice");
-
-      path = rest;
-      file.write = true;
-      file.header = ++edits;
-      continue;
-    }
-
-    target = Target::edit;
-    Edit edit;
-
-    if (!parseEdit(header, path, edit, error)) return fail(error);
-
-    edit.header = ++edits;
-    entry(path).edits.push_back(edit);
-    swapOpen = edit.kind == Kind::swapBlock;
+    return !stray || fail(parser, "text after a header that takes none");
   }
 
+  FileEdits& file = parser.spec.files[parser.current];
+
+  if (parser.target == Target::write) {
+    // A file's last line break is not a blank line, so a write drops the one after the spec's final line break.
+    if (last && !body.empty() && body.back().empty()) body.pop_back();
+
+    file.body = std::move(body);
+    return true;
+  }
+
+  Edit& edit = file.edits.back();
+
+  if (parser.target == Target::with) {
+    edit.replacement = std::move(body);
+    return true;
+  }
+
+  // Only a final line break can leave an empty last line, since getline drops the line break of every line before it.
+  if (last && body.size() > 1 && body.back().empty() && edit.kind == Kind::swapBlock) edit.finalBlank = true;
+
+  edit.body = std::move(body);
+  return true;
+}
+
+// The edits for a path go to one entry, and so do % edits after one find.
+static FileEdits& fileEntry(Parser& parser, const std::string& name) {
+  std::vector<FileEdits>& files = parser.spec.files;
+  size_t find = name == "%" ? parser.lastFind : 0;
+  auto file = std::find_if(files.begin(), files.end(), [&](const FileEdits& other) { return other.path == name && other.find == find; });
+  parser.current = file - files.begin();
+
+  if (file == files.end()) files.push_back({name, {}, false, {}, find, name == "%" && find == 0});
+
+  return files[parser.current];
+}
+
+static bool startRead(Parser& parser, const std::string& rest) {
+  parser.target = Target::read;
+  Query& query = parser.spec.queries.emplace_back();
+
+  if (!parseRead(rest, query, parser.error)) return false;
+
+  parser.path = query.read.path;
+  return true;
+}
+
+static bool startFind(Parser& parser, const std::string& rest, bool regex) {
+  parser.target = Target::find;
+  Query& query = parser.spec.queries.emplace_back();
+  query.find = true;
+  query.regex = regex;
+
+  // A place is no one file, so an edit header after a find has to name its own, or %.
+  parser.lastFind = parser.spec.queries.size();
+  parser.path.clear();
+  return parseFind(rest, query, parser.error);
+}
+
+static bool startWrite(Parser& parser, const std::string& rest) {
+  parser.target = Target::write;
+
+  if (rest.empty() || rest == "%") return fail(parser, "write needs a file");
+
+  FileEdits& file = fileEntry(parser, rest);
+
+  if (file.write) return fail(parser, rest + " is written twice");
+
+  parser.path = rest;
+  file.write = true;
+  file.header = ++parser.edits;
+  return true;
+}
+
+static bool startEdit(Parser& parser, const std::string& header) {
+  parser.target = Target::edit;
+  Edit edit;
+
+  if (!parseEdit(header, parser.path, edit, parser.error)) return false;
+
+  edit.header = ++parser.edits;
+  parser.swapOpen = edit.kind == Kind::swapBlock;
+  fileEntry(parser, parser.path).edits.push_back(std::move(edit));
+  return true;
+}
+
+static bool startHeader(Parser& parser, const std::string& header) {
+  std::string verb = header.substr(0, header.find(' '));
+  std::string rest = verb.size() < header.size() ? trimmed(header.substr(verb.size())) : "";
+  bool afterSwap = parser.swapOpen;
+  parser.swapOpen = false;
+  parser.headers++;
+
+  if (verb == "again" && rest.empty()) {
+    if (parser.headers > 1) return fail(parser, "again goes first in its spec");
+
+    parser.target = Target::none;
+    parser.spec.again = true;
+    return true;
+  }
+
+  if (verb == "with" && rest.empty()) {
+    if (!afterSwap) return fail(parser, "with follows a swap header and its lines");
+
+    parser.target = Target::with;
+    return true;
+  }
+
+  if (verb == "read") return startRead(parser, rest);
+
+  if (verb == "find" || verb == "find/") return startFind(parser, rest, verb == "find/");
+
+  if (verb == "write") return startWrite(parser, rest);
+
+  return startEdit(parser, header);
+}
+
+// Checks what only the whole spec can show: that each edit got the lines it needs, and that no file is both written and edited.
+static bool checkEdits(Spec& spec, std::string& error) {
   for (FileEdits& file : spec.files) {
     if (file.write && !file.edits.empty()) {
       error = file.path + " is both written and edited";
@@ -513,4 +511,49 @@ bool readSpec(std::istream& input, Spec& spec, std::string& error) {
   if (spec.queries.empty() && spec.files.empty() && !spec.again) error = "nothing to do";
 
   return error.empty();
+}
+
+bool readSpec(std::istream& input, Spec& spec, std::string& error) {
+  Parser parser{spec, error};
+  std::string line;
+  size_t number = 0;
+  size_t headerLine = 0;
+
+  auto failAt = [&](size_t place) {
+    error = "spec line " + std::to_string(place) + ": " + error;
+    return false;
+  };
+
+  // A line break at the very end leaves one more line, a blank one, so the loop goes on until getline has hit the end of the input.
+  while (!input.eof()) {
+    std::getline(input, line);
+    number++;
+
+    // A spec sent with CRLF line breaks is read as if sent with LF, so no \r reaches a file or a swap's text.
+    if (line.ends_with('\r')) line.pop_back();
+
+    if (!line.starts_with("@@ ")) {
+      if (!addText(parser, line)) return failAt(number);
+
+      continue;
+    }
+
+    std::string header = trimmed(line.substr(3));
+
+    if (header == "...") {
+      if (!markGap(parser)) return failAt(number);
+
+      continue;
+    }
+
+    if (!finishHeader(parser, false)) return failAt(headerLine);
+
+    headerLine = number;
+
+    if (!startHeader(parser, header)) return failAt(number);
+  }
+
+  if (!finishHeader(parser, true)) return failAt(headerLine);
+
+  return checkEdits(spec, error);
 }

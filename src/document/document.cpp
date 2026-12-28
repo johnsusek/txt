@@ -189,8 +189,7 @@ static bool replace(const std::string& temporary, const Document& document) {
   return false;
 }
 
-std::string commit(const std::vector<Document>& documents) {
-  std::string error;
+bool commit(const std::vector<Document>& documents, std::string& error) {
   std::vector<bool> linked(documents.size());
   std::vector<std::string> temporaries(documents.size());
   std::vector<std::filesystem::path> folders;
@@ -257,7 +256,7 @@ std::string commit(const std::vector<Document>& documents) {
     }
   }
 
-  if (error.empty()) return "";
+  if (error.empty()) return true;
 
   // A step failed part way: put back the files already replaced and remove the ones made, so every file reads as it did before the call.
   for (size_t index = 0; index < replaced; index++) {
@@ -291,5 +290,5 @@ std::string commit(const std::vector<Document>& documents) {
     rmdir(folder->c_str());
   }
 
-  return error;
+  return false;
 }

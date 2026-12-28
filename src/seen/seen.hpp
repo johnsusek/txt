@@ -54,11 +54,11 @@ struct Held {
 using Keys = std::unordered_map<std::string, Held>;
 constexpr size_t keyLimit = 256;
 
-uint64_t lineHash(std::string_view line);
+[[nodiscard]] uint64_t lineHash(std::string_view line);
 
 // Nothing in a tool call tells one agent from another, so each holds a key. Returns a new one, already added to keys.
-std::string mintKey(Keys& keys);
+[[nodiscard]] std::string mintKey(Keys& keys);
 
 // The record brought up to the file as it is now. Past the first line something else changed, at changedAt, no line counts as read or placed,
 // because the numbers the key's holder knows may have moved. A null seen, for a call without a key, gives a record with nothing read.
-Record loadRecord(const Seen* seen, const Document& document);
+[[nodiscard]] Record loadRecord(const Seen* seen, const Document& document);

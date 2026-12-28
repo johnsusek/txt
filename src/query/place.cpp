@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <stdexcept>
 
 namespace fs = std::filesystem;
 
@@ -28,8 +27,8 @@ static size_t setEnd(std::string_view glob, size_t index) {
   return glob.find(']', index);
 }
 
-// Expands {a,b} into one glob per choice, braces inside braces too, skipping sets. A brace left open is a bad pattern.
-static void expandBraces(const std::string& glob, std::vector<std::string>& globs) {
+// Expands {a,b} into one glob per choice, braces inside braces too, skipping sets. False for a bad pattern, one with a brace left open or too many choices.
+static bool expandBraces(const std::string& glob, std::vector<std::string>& globs) {
   size_t open = std::string::npos;
   size_t depth = 0;
   std::vector<size_t> commas;
@@ -49,26 +48,24 @@ static void expandBraces(const std::string& glob, std::vector<std::string>& glob
       size_t from = open + 1;
 
       for (size_t comma : commas) {
-        expandBraces(glob.substr(0, open) + glob.substr(from, comma - from) + glob.substr(index + 1), globs);
+        if (!expandBraces(glob.substr(0, open) + glob.substr(from, comma - from) + glob.substr(index + 1), globs)) return false;
+
         from = comma + 1;
       }
 
-      return;
+      return true;
     }
   }
 
-  if (depth > 0) throw std::invalid_argument("brace left open");
-
   // Brace choices multiply, so a pattern that names this many paths is no glob anyone meant.
-  if (globs.size() >= 4096) throw std::invalid_argument("too many choices");
+  if (depth > 0 || globs.size() >= 4096) return false;
 
   globs.push_back(glob);
+  return true;
 }
 
-// Splits a glob without braces into its pieces. A [ that nothing closes is text, and a set that runs backwards, as [z-a] does, is a bad pattern.
-static Glob pieces(const std::string& glob) {
-  Glob result;
-
+// Splits a glob without braces into its pieces. A [ that nothing closes is text. False for a bad pattern, one with a set that runs backwards, as [z-a] does.
+static bool splitPieces(const std::string& glob, Glob& result) {
   auto text = [&](std::string_view part) {
     if (result.empty() || result.back().kind != Piece::Kind::text) result.push_back({.kind = Piece::Kind::text});
 
@@ -104,7 +101,7 @@ static Glob pieces(const std::string& glob) {
           high = nextPoint(glob, position);
         }
 
-        if (low > high) throw std::invalid_argument("set runs backwards");
+        if (low > high) return false;
 
         set.ranges.push_back({low, high});
       }
@@ -116,7 +113,7 @@ static Glob pieces(const std::string& glob) {
     }
   }
 
-  return result;
+  return true;
 }
 
 // Whether the path from byte at on fits the glob from piece index on. No piece but ** takes a /, and a negated set takes none either.
@@ -273,15 +270,14 @@ bool expandPlace(const std::string& place, std::vector<PlaceFile>& files, std::s
   std::string rest = cut == std::string::npos ? pattern : pattern.substr(cut + 1);
   size_t depth = rest.find("**") != std::string::npos ? 0 : std::count(rest.begin(), rest.end(), '/') + 1;
   std::vector<std::string> expanded;
-  std::vector<Glob> globs;
+  bool valid = expandBraces(pattern, expanded);
+  std::vector<Glob> globs(expanded.size());
 
-  try {
-    expandBraces(pattern, expanded);
+  for (size_t index = 0; valid && index < expanded.size(); index++) {
+    valid = splitPieces(expanded[index], globs[index]);
+  }
 
-    for (const std::string& choice : expanded) {
-      globs.push_back(pieces(choice));
-    }
-  } catch (const std::invalid_argument&) {
+  if (!valid) {
     error = place + ": bad pattern";
     return false;
   }

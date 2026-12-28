@@ -24,12 +24,12 @@ struct RegexFailure : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
-bool compileRegex(const std::string& source, Regex& regex, std::string& error);
+[[nodiscard]] bool compileRegex(const std::string& source, Regex& regex, std::string& error);
 
 // Every match on the line, left to right, as a global JavaScript replace takes them: an empty match moves on one code point.
-std::vector<Match> regexMatches(const Regex& regex, std::string_view line);
+[[nodiscard]] std::vector<Match> regexMatches(const Regex& regex, std::string_view line);
 
-bool regexSearch(const Regex& regex, std::string_view line);
+[[nodiscard]] bool regexSearch(const Regex& regex, std::string_view line);
 
 // The new text for one match, read as JavaScript's GetSubstitution reads it: $$, $&, $`, $', $1 to $99 and $<name>.
 std::string substituted(const Regex& regex, const Match& match, std::string_view line, std::string_view replacement);

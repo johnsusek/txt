@@ -23,14 +23,14 @@ struct Document {
 constexpr std::string_view byteOrderMark = "\xEF\xBB\xBF";
 
 // Fills the document from the file a path leads to, symbolic links followed.
-bool load(const std::string& name, Document& document);
+[[nodiscard]] bool load(const std::string& name, Document& document);
 
 // The two halves of load, for a find, which drops most files on their text alone: loadText fills all but the lines, holding only the head of a binary file, and splitLines fills those.
-bool loadText(const std::string& name, const std::string& resolved, Document& document);
+[[nodiscard]] bool loadText(const std::string& name, const std::string& resolved, Document& document);
 void splitLines(Document& document);
 
 // Makes an empty document for a file that does not exist yet, whose folders are made when it is written. False if something is at the path.
-bool create(const std::string& name, Document& document);
+[[nodiscard]] bool create(const std::string& name, Document& document);
 
 // Folder locks, let go when this goes out of scope.
 struct FolderLocks {
@@ -41,7 +41,7 @@ struct FolderLocks {
 };
 
 // Locks the folder of every path, so no other call edits those files between this one's load and its write.
-bool lockFolders(const std::vector<std::string>& paths, FolderLocks& locks, std::string& error);
+[[nodiscard]] bool lockFolders(const std::vector<std::string>& paths, FolderLocks& locks, std::string& error);
 
-// Writes every document or none, and none if any file changed since it was loaded. Returns what went wrong, or nothing.
-std::string commit(const std::vector<Document>& documents);
+// Writes every document or none, and none if any file changed since it was loaded.
+[[nodiscard]] bool commit(const std::vector<Document>& documents, std::string& error);

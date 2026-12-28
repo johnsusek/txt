@@ -91,6 +91,6 @@ extern const char* usage;
 // When to reach for the tool, which a client shows its model before any tool description is loaded.
 extern const char* instructions;
 
-std::string trimmed(const std::string& text);
-bool blank(std::string_view text);
-bool readSpec(std::istream& input, Spec& spec, std::string& error);
+[[nodiscard]] std::string trimmed(const std::string& text);
+[[nodiscard]] bool blank(std::string_view text);
+[[nodiscard]] bool readSpec(std::istream& input, Spec& spec, std::string& error);

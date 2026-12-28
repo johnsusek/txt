@@ -70,20 +70,20 @@ static bool refuse(const std::vector<std::string>& errors, const std::vector<siz
 
 // A write replaces the whole text, so over an existing file it needs every line read under the key first, as an edit of all of them would.
 // No guard stands behind that, so seen is what the key had read before this call, and a read in the same spec does not count.
-static void loadWrite(const FileEdits& file, const Seen* seen, Document& document, Record& record, std::vector<std::string>& errors) {
+static void loadWrite(const FileEdits& file, const Seen* seen, Document& document, Record& record, std::string& error) {
   if (load(file.path, document)) {
     record = loadRecord(seen, document);
   } else if (!create(file.path, document)) {
-    errors.push_back(file.path + ": cannot write there");
+    error = file.path + ": cannot write there";
     return;
   }
 
   bool read = !document.created && std::all_of(record.lines.begin(), record.lines.end(), [](uint64_t line) { return line & seenBit; });
 
   if (!document.created && !seen) {
-    errors.push_back(file.path + ": writing over a file needs your key, which a read or find prints");
+    error = file.path + ": writing over a file needs your key, which a read or find prints";
   } else if (!document.created && !read && !document.lines.empty()) {
-    errors.push_back(file.path + ": read all of it in an earlier call before writing over it");
+    error = file.path + ": read all of it in an earlier call before writing over it";
   }
 
   document.lines = file.body;
@@ -93,6 +93,244 @@ static void loadWrite(const FileEdits& file, const Seen* seen, Document& documen
   for (const std::string& line : file.body) {
     record.lines.push_back(lineHash(line) | markBits);
   }
+}
+
+// Whether the key's holder, or the lack of one, allows what the spec asks for.
+static bool checkHolder(const Spec& spec, const Held* holder, std::string& error) {
+  if (spec.again && !holder) {
+    error = "@@ again needs your key";
+    return false;
+  }
+
+  if (spec.again && holder->pending.empty()) {
+    error = "@@ again has no held edits: it follows a refused call under your key";
+    return false;
+  }
+
+  if (holder || !spec.queries.empty()) return true;
+
+  for (const FileEdits& file : spec.files) {
+    for (const Edit& edit : file.edits) {
+      bool leansOnRecord = edit.kind == Kind::replace || edit.needsEarlierRead();
+
+      if (!leansOnRecord) continue;
+
+      error = file.path + ": " + edit.label + " needs your key, which a read or find prints";
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// Puts the call's own edits after the held ones, with their headers numbered on from the last of theirs.
+static std::vector<FileEdits> gatherEntries(std::vector<FileEdits> held, std::vector<FileEdits> own) {
+  size_t raise = 0;
+
+  for (const FileEdits& file : held) {
+    raise = std::max(raise, file.header);
+
+    for (const Edit& edit : file.edits) {
+      raise = std::max(raise, edit.header);
+    }
+  }
+
+  for (FileEdits& file : own) {
+    if (file.write) file.header += raise;
+
+    for (Edit& edit : file.edits) {
+      edit.header += raise;
+    }
+
+    held.push_back(std::move(file));
+  }
+
+  return held;
+}
+
+// The stored lines of each file a write or an unguarded number can use.
+static Seen storedLines(const std::vector<FileEdits>& entries, const Seen& seen) {
+  Seen result;
+
+  for (const FileEdits& file : entries) {
+    if (!file.write && std::none_of(file.edits.begin(), file.edits.end(), [](const Edit& edit) { return edit.needsEarlierRead(); })) continue;
+
+    std::error_code failure;
+    auto stored = seen.find(std::filesystem::canonical(file.path, failure).string());
+
+    if (stored != seen.end()) result.try_emplace(stored->first, stored->second);
+  }
+
+  return result;
+}
+
+// A % :~ that succeeds prints nothing else, so this line is what tells the caller which find it took.
+static void printRecalled(const Held& recalled, std::ostream& output) {
+  size_t lines = 0;
+
+  for (const Found& hit : recalled.found) {
+    lines += hit.lines.size();
+  }
+
+  output << "% is " << recalled.find << ": ";
+
+  if (!recalled.listing) output << lines << (lines == 1 ? " line in " : " lines in ");
+
+  output << recalled.found.size() << (recalled.found.size() == 1 ? " file\n" : " files\n");
+}
+
+// Runs the call's reads and finds and keeps its last find under the key. A find that failed matched less than its place holds,
+// so it is kept only to refuse the next %.
+static bool runAndKeep(const std::vector<Query>& queries, Held& holder, std::vector<std::vector<Found>>& found, std::ostream& output) {
+  std::vector<bool> passed;
+  bool succeeded = runQueries(queries, holder.seen, output, found, passed);
+
+  for (size_t index = 0; index < queries.size(); index++) {
+    const Query& query = queries[index];
+
+    if (!query.find) continue;
+
+    holder.found = found[index];
+    holder.find = "find in " + query.place;
+    holder.listing = query.listing;
+    holder.state = passed[index] ? Remembered::held : Remembered::failed;
+
+    if (!query.listing) holder.find = std::string(query.regex ? "find/" : "find") + " \"" + query.text + "\" in " + query.place;
+  }
+
+  return succeeded;
+}
+
+// The files one call edits. files, sent, documents, records, reports and written hold one entry for each, at the same index.
+// validate turns swaps into replaces and sorts the edits, so sent is files copied before it runs, which is what a refused call holds.
+struct Batch {
+  std::vector<FileEdits> files;
+  std::vector<FileEdits> sent;
+  std::vector<Document> documents;
+  std::vector<Record> records;
+  std::vector<std::string> reports;
+  std::vector<std::vector<Written>> written;
+  std::vector<std::string> errors;
+  std::vector<size_t> refused;
+};
+
+static void refuseFile(Batch& batch, const FileEdits& file, const std::string& message) {
+  batch.errors.push_back(message);
+
+  if (file.write) batch.refused.push_back(file.header);
+
+  for (const Edit& edit : file.edits) {
+    batch.refused.push_back(edit.header);
+  }
+}
+
+// Loads every file and checks its edits against it. seen is what the key has read by now. beforeWrite and beforeQueries are what it had read
+// before this call, the first for a write and null for a call without a key, the second for an unguarded number and null for a call without queries.
+static void loadFiles(Batch& batch, const Seen* seen, const Seen* beforeWrite, const Seen* beforeQueries) {
+  std::unordered_map<std::string, std::string> names;
+  batch.documents.resize(batch.files.size());
+  batch.records.resize(batch.files.size());
+
+  for (size_t index = 0; index < batch.files.size(); index++) {
+    FileEdits& file = batch.files[index];
+    Document& document = batch.documents[index];
+    std::string error;
+
+    if (file.write) {
+      loadWrite(file, beforeWrite, document, batch.records[index], error);
+    } else if (!load(file.path, document)) {
+      error = file.path + ": cannot read";
+    }
+
+    if (!error.empty()) refuseFile(batch, file, error);
+
+    if (document.path.empty()) continue;
+
+    // Hard links give one file two paths, so a file is known by its device and inode, and one not made yet by its path.
+    std::string identity = document.created ? document.path : std::to_string(document.device) + ":" + std::to_string(document.inode);
+    auto [twin, first] = names.emplace(identity, file.path);
+
+    if (!first) {
+      refuseFile(batch, file, file.path + " names the same file as " + twin->second);
+      continue;
+    }
+
+    if (file.write) continue;
+
+    batch.records[index] = loadRecord(seen, document);
+    validate(file, document, batch.records[index], beforeQueries, batch.errors, batch.refused);
+
+    // A later read can grant permission to edit the same numbers over different text. Keep the original hashes for @@ again.
+    for (Edit& edit : batch.sent[index].edits) {
+      if (edit.kind != Kind::replace && edit.kind != Kind::insert && edit.kind != Kind::swap) continue;
+
+      if (edit.firstLine() == 0 || edit.end > document.lines.size() || edit.foundHash || !edit.heldHashes.empty()) continue;
+
+      for (size_t number = edit.firstLine(); number <= edit.end; number++) {
+        edit.heldHashes.push_back(batch.records[index].lines[number - 1] & ~markBits);
+      }
+    }
+  }
+}
+
+// A file this call makes can't also be the folder of another one it makes.
+static void checkFolders(Batch& batch) {
+  const std::vector<Document>& documents = batch.documents;
+
+  for (size_t index = 0; index < documents.size(); index++) {
+    if (!documents[index].created) continue;
+
+    for (size_t other = 0; other < documents.size(); other++) {
+      if (!documents[other].created || !documents[other].path.starts_with(documents[index].path + "/")) continue;
+
+      refuseFile(batch, batch.files[index], batch.files[index].path + " is also the folder of " + batch.files[other].path);
+      break;
+    }
+  }
+}
+
+static void applyEdits(Batch& batch) {
+  batch.reports.resize(batch.files.size());
+  batch.written.resize(batch.files.size());
+
+  for (size_t index = 0; index < batch.files.size(); index++) {
+    if (!batch.files[index].write) batch.reports[index] = apply(batch.files[index], batch.documents[index], batch.records[index], batch.written[index], batch.errors, batch.refused);
+  }
+}
+
+// Prints what the call did to each file and stores the file's record under the key.
+static void reportEdits(Batch& batch, Held* holder, std::ostream& output) {
+  size_t budget = printLimit;
+  size_t hidden = 0;
+
+  for (size_t index = 0; index < batch.files.size(); index++) {
+    const FileEdits& file = batch.files[index];
+    const std::string& path = batch.documents[index].path;
+    const std::string& report = batch.reports[index];
+    const std::vector<Written>& written = batch.written[index];
+
+    // Writing to a file the key's find matched uses that find up, since its line numbers and hashes may no longer hold.
+    bool matched = holder && std::any_of(holder->found.begin(), holder->found.end(), [&](const Found& hit) { return hit.resolved == path; });
+
+    if (matched && holder->state == Remembered::held) holder->state = Remembered::used;
+
+    if (!report.empty()) output << file.path << ": " << report << "\n";
+
+    if (report.empty() && !written.empty()) output << file.path << ":\n";
+
+    for (const Edit& edit : file.edits) {
+      for (const std::string& note : edit.notes) {
+        output << note << "\n";
+      }
+    }
+
+    // The seams mark the lines they print as read, so the record is stored after them.
+    hidden += printSeams(batch.documents[index], batch.records[index], written, budget, output);
+
+    if (holder) holder->seen[path] = std::move(batch.records[index].lines);
+  }
+
+  if (hidden > 0) output << "... " << hidden << (hidden == 1 ? " more edit not shown\n" : " more edits not shown\n");
 }
 
 bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::ostream& output) {
@@ -111,67 +349,20 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   Spec spec;
   std::istringstream input(text);
 
-  if (!readSpec(input, spec, error)) return fail({error}, output);
-
-  if (spec.again && !holder) return fail({"@@ again needs your key"}, output);
-
-  if (spec.again && holder->pending.empty()) return fail({"@@ again has no held edits: it follows a refused call under your key"}, output);
-
-  for (const FileEdits& file : spec.files) {
-    for (const Edit& edit : file.edits) {
-      bool leansOnRecord = edit.kind == Kind::replace || edit.needsEarlierRead();
-
-      if (holder || !spec.queries.empty() || !leansOnRecord) continue;
-
-      return fail({file.path + ": " + edit.label + " needs your key, which a read or find prints"}, output);
-    }
-  }
-
-  // Held edits go first, and the call's own headers are numbered on from the last of theirs. A call with edits of its own drops what was held,
-  // but only once its edits are checked or made: one that fails before then, on a read or a lock, leaves them held.
-  std::vector<FileEdits> entries;
-  size_t raise = 0;
-
-  if (spec.again) entries = holder->pending;
-
-  for (const FileEdits& file : entries) {
-    raise = std::max(raise, file.header);
-
-    for (const Edit& edit : file.edits) {
-      raise = std::max(raise, edit.header);
-    }
-  }
+  if (!readSpec(input, spec, error) || !checkHolder(spec, holder, error)) return fail({error}, output);
 
   bool recalls = std::any_of(spec.files.begin(), spec.files.end(), [](const FileEdits& file) { return file.remembered; });
+  bool finds = std::any_of(spec.queries.begin(), spec.queries.end(), [](const Query& query) { return query.find; });
 
-  for (FileEdits& file : spec.files) {
-    if (file.write) file.header += raise;
-
-    for (Edit& edit : file.edits) {
-      edit.header += raise;
-    }
-
-    entries.push_back(std::move(file));
-  }
+  // A call with edits of its own drops what was held, but only once its edits are checked or made: one that fails before then,
+  // on a read or a lock, leaves them held.
+  std::vector<FileEdits> entries = gatherEntries(spec.again ? holder->pending : std::vector<FileEdits>(), std::move(spec.files));
 
   // Queries add to the key's record. Keep the old lines only for files a write or unguarded number can use.
-  Seen earlier;
-
-  for (const FileEdits& file : entries) {
-    if (!holder || spec.queries.empty()) break;
-
-    if (!file.write && std::none_of(file.edits.begin(), file.edits.end(), [](const Edit& edit) { return edit.needsEarlierRead(); })) continue;
-
-    std::error_code failure;
-    auto stored = holder->seen.find(std::filesystem::canonical(file.path, failure).string());
-
-    if (stored != holder->seen.end()) earlier.try_emplace(stored->first, stored->second);
-  }
-
+  Seen earlier = holder && !spec.queries.empty() ? storedLines(entries, holder->seen) : Seen();
   const Seen* prior = spec.queries.empty() && holder ? &holder->seen : &earlier;
 
   // % with no find before it stands for the key's find from before this call. The call's own finds replace that one, so then it is copied first.
-  bool finds = std::any_of(spec.queries.begin(), spec.queries.end(), [](const Query& query) { return query.find; });
   const Held* recalled = holder;
   Held copied;
 
@@ -183,20 +374,7 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
     recalled = &copied;
   }
 
-  // A % :~ that succeeds prints nothing else, so this line is what tells the caller which find it took.
-  if (recalls && recalled && recalled->state == Remembered::held) {
-    size_t lines = 0;
-
-    for (const Found& hit : recalled->found) {
-      lines += hit.lines.size();
-    }
-
-    output << "% is " << recalled->find << ": ";
-
-    if (!recalled->listing) output << lines << (lines == 1 ? " line in " : " lines in ");
-
-    output << recalled->found.size() << (recalled->found.size() == 1 ? " file\n" : " files\n");
-  }
+  if (recalls && recalled && recalled->state == Remembered::held) printRecalled(*recalled, output);
 
   if (!holder && !spec.queries.empty()) {
     std::string minted = mintKey(keys);
@@ -205,155 +383,38 @@ bool runSpec(const std::string& text, const std::string& key, Keys& keys, std::o
   }
 
   std::vector<std::vector<Found>> found;
-  std::vector<bool> passed;
-  bool queried = spec.queries.empty() || runQueries(spec.queries, holder->seen, output, found, passed);
 
-  // A find that failed matched less than its place holds, so it is kept as the key's last find only to refuse the next %.
-  for (size_t index = 0; index < spec.queries.size(); index++) {
-    const Query& query = spec.queries[index];
-
-    if (!query.find) continue;
-
-    holder->found = found[index];
-    holder->find = "find in " + query.place;
-    holder->listing = query.listing;
-    holder->state = passed[index] ? Remembered::held : Remembered::failed;
-
-    if (!query.listing) holder->find = std::string(query.regex ? "find/" : "find") + " \"" + query.text + "\" in " + query.place;
-  }
-
-  if (!queried) {
+  if (!spec.queries.empty() && !runAndKeep(spec.queries, *holder, found, output)) {
     if (!entries.empty()) output << "nothing edited, since a read or find failed\n";
 
     return false;
   }
 
-  std::vector<FileEdits> files;
+  Batch batch;
 
-  if (!expandFound(entries, found, recalled, files, error)) return fail({error}, output);
+  if (!expandFound(entries, found, recalled, batch.files, error)) return fail({error}, output);
 
-  // validate turns swaps into replaces and sorts the edits, so what a refused call holds is copied before it runs.
-  std::vector<FileEdits> sent = files;
-  std::vector<Document> documents(files.size());
-  std::vector<Record> records(files.size());
-  std::vector<std::string> reports(files.size());
-  std::vector<std::vector<Written>> written(files.size());
-  std::vector<std::string> errors;
-  std::vector<size_t> refused;
+  batch.sent = batch.files;
   std::vector<std::string> paths;
-  std::unordered_map<std::string, std::string> names;
   FolderLocks locks;
 
-  auto refuseFile = [&](const FileEdits& file) {
-    if (file.write) refused.push_back(file.header);
-
-    for (const Edit& edit : file.edits) {
-      refused.push_back(edit.header);
-    }
-  };
-
-  for (const FileEdits& file : files) {
+  for (const FileEdits& file : batch.files) {
     paths.push_back(file.path);
   }
 
   if (!lockFolders(paths, locks, error)) return fail({error}, output);
 
-  for (size_t index = 0; index < files.size(); index++) {
-    Document& document = documents[index];
-    size_t before = errors.size();
+  loadFiles(batch, holder ? &holder->seen : nullptr, key.empty() ? nullptr : prior, spec.queries.empty() ? nullptr : prior);
+  checkFolders(batch);
 
-    if (files[index].write) {
-      loadWrite(files[index], key.empty() ? nullptr : prior, document, records[index], errors);
-    } else if (!load(files[index].path, document)) {
-      errors.push_back(files[index].path + ": cannot read");
-    }
+  if (batch.errors.empty()) applyEdits(batch);
 
-    if (errors.size() > before) refuseFile(files[index]);
+  if (!batch.errors.empty()) return refuse(batch.errors, batch.refused, std::move(batch.sent), holder, keys, output);
 
-    if (document.path.empty()) continue;
-
-    // Hard links give one file two paths, so a file is known by its device and inode, and one not made yet by its path.
-    std::string identity = document.created ? document.path : std::to_string(document.device) + ":" + std::to_string(document.inode);
-    auto [twin, first] = names.emplace(identity, files[index].path);
-
-    if (!first) {
-      errors.push_back(files[index].path + " names the same file as " + twin->second);
-      refuseFile(files[index]);
-      continue;
-    }
-
-    if (files[index].write) continue;
-
-    records[index] = loadRecord(holder ? &holder->seen : nullptr, document);
-    validate(files[index], document, records[index], spec.queries.empty() ? nullptr : prior, errors, refused);
-
-    // A later read can grant permission to edit the same numbers over different text. Keep the original hashes for @@ again.
-    for (Edit& edit : sent[index].edits) {
-      if (edit.kind != Kind::replace && edit.kind != Kind::insert && edit.kind != Kind::swap) continue;
-
-      if (edit.firstLine() == 0 || edit.end > document.lines.size() || edit.foundHash || !edit.heldHashes.empty()) continue;
-
-      for (size_t number = edit.firstLine(); number <= edit.end; number++) {
-        edit.heldHashes.push_back(records[index].lines[number - 1] & ~markBits);
-      }
-    }
-  }
-
-  // A file this call makes can't also be the folder of another one it makes.
-  for (size_t index = 0; index < files.size(); index++) {
-    if (!documents[index].created) continue;
-
-    for (size_t other = 0; other < files.size(); other++) {
-      if (!documents[other].created || !documents[other].path.starts_with(documents[index].path + "/")) continue;
-
-      errors.push_back(files[index].path + " is also the folder of " + files[other].path);
-      refuseFile(files[index]);
-      break;
-    }
-  }
-
-  if (!errors.empty()) return refuse(errors, refused, std::move(sent), holder, keys, output);
-
-  for (size_t index = 0; index < files.size(); index++) {
-    if (!files[index].write) reports[index] = apply(files[index], documents[index], records[index], written[index], errors, refused);
-  }
-
-  if (!errors.empty()) return refuse(errors, refused, std::move(sent), holder, keys, output);
-
-  error = commit(documents);
-
-  if (!error.empty()) return fail({error}, output);
+  if (!commit(batch.documents, error)) return fail({error}, output);
 
   if (holder && !entries.empty()) holder->pending.clear();
 
-  size_t budget = printLimit;
-  size_t hidden = 0;
-
-  for (size_t index = 0; index < files.size(); index++) {
-    const std::string& path = documents[index].path;
-
-    // Writing to a file the key's find matched uses that find up, since its line numbers and hashes may no longer hold.
-    bool matched = holder && std::any_of(holder->found.begin(), holder->found.end(), [&](const Found& hit) { return hit.resolved == path; });
-
-    if (matched && holder->state == Remembered::held) holder->state = Remembered::used;
-
-    if (!reports[index].empty()) output << files[index].path << ": " << reports[index] << "\n";
-
-    if (reports[index].empty() && !written[index].empty()) output << files[index].path << ":\n";
-
-    for (const Edit& edit : files[index].edits) {
-      for (const std::string& note : edit.notes) {
-        output << note << "\n";
-      }
-    }
-
-    // The seams mark the lines they print as read, so the record is stored after them.
-    hidden += printSeams(documents[index], records[index], written[index], budget, output);
-
-    if (holder) holder->seen[path] = std::move(records[index].lines);
-  }
-
-  if (hidden > 0) output << "... " << hidden << (hidden == 1 ? " more edit not shown\n" : " more edits not shown\n");
-
+  reportEdits(batch, holder, output);
   return true;
 }
